@@ -12,6 +12,7 @@
 | 提交时间 | 2026-12-02 12:51（北京时间，API `created_at` 为 2026-12-02T04:51:19Z） |
 | 状态 | `open` |
 | 截图 | `github-issue-anbeime-solar-002.png`（本目录） |
+| Word 版 | [`开源协作记录-anbeime-solar-002.docx`](<开源协作记录-anbeime-solar-002.docx>)（三页，含截图与事实依据，可直接打印提交） |
 
 ![issue #2 页面截图](github-issue-anbeime-solar-002.png)
 
