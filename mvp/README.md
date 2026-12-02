@@ -4,36 +4,41 @@
 
 > 原创合成案例（energy-solar-01~04），不代表真实授权、业务执行或客户验收；不预设根因、不承诺发电增益或收益。
 
-## 1. 四块能力
+## 1. 六块能力
 
 | 模块 | 实现 | 关键约束 |
 |---|---|---|
 | FastAPI | `app/main.py` + `app/routers.py`，统一 `{ok,data,error}` 信封 | 错误码集中在 `errors.py`，信封不泄漏堆栈 |
 | Harness | `app/services/harness.py`：工具循环、步数预算、工具超时、轨迹落库 | 未配置模型时自动降级为"检索摘录"，仍给引用 |
 | 知识库 | RAG（`rag.py`，SQLite FTS5 + 可选向量）+ Wiki 图谱（`wiki.py`）+ LLM（`llm.py`） | 中文二元组分词；引用只认真实 chunk_id |
+| 资产巡检 | `assets.py` + `002_assets_decisions.sql`：站点/单元/组串/逆变器、巡检任务、缺陷闭环 | 提交巡检自动建缺陷；消缺必须写说明 |
+| 分流闭环 | `decisions.py`：结论落库、安全审查、人工确认、只读导出 | 双卡点独立；同一人不能双签；未 confirmed 禁止导出 |
 | 权限 | `security.py`：API Key + 角色能力表 + 租户隔离 | 默认拒绝；跨租户读/写均 403；提权路径被掐断 |
 
 ## 2. 目录
 
 ```
-solar_mvp/
+mvp/
 ├── app/
 │   ├── main.py            # 应用装配、中间件、异常处理
 │   ├── routers.py         # 全部 HTTP 路由
-│   ├── config.py          # config.yaml 加载与校验
+│   ├── config.py          # config.yaml 加载与校验（含 thresholds）
 │   ├── errors.py          # 错误码与 AppError
 │   ├── response.py        # 统一信封
 │   ├── db.py              # sqlite3 连接、建表、审计
 │   ├── security.py        # RBAC 能力表、租户隔离
 │   ├── schemas.py         # Pydantic v2 入参
 │   ├── logging_conf.py    # JSON 行日志
-│   ├── services/          # llm / rag / wiki / harness / triage
-│   ├── sql/001_init.sql   # 建表脚本（可重复执行）
+│   ├── services/          # llm / rag / wiki / harness / triage / assets / decisions
+│   ├── sql/001_init.sql   # 基础表
+│   ├── sql/002_assets_decisions.sql  # 资产/巡检/缺陷/结论
 │   └── static/wiki.html   # 单文件图谱视图
 ├── scripts/
-│   ├── bootstrap.py       # 建库 + 合成样例数据
-│   └── verify.py          # 一键自检（9 项）
-├── tests/test_api.py      # pytest：12 个用例
+│   ├── bootstrap.py       # 建库 + 合成样例数据（含资产树）
+│   ├── verify.py          # 一键自检（13 项）
+│   ├── evaluate.py        # 95% 口径离线评测
+│   └── eval_cases.json    # 24 条合成标注样本
+├── tests/test_api.py      # pytest：16 个用例
 ├── config.yaml            # 本地配置（演示默认关闭模型）
 ├── config.example.yaml    # 配置模板（环境变量注入）
 └── run.py                 # 启动入口
@@ -42,7 +47,7 @@ solar_mvp/
 ## 3. 快速开始
 
 ```powershell
-cd solar_mvp
+cd mvp
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -54,8 +59,9 @@ python run.py                      # http://127.0.0.1:8010
 自检：
 
 ```powershell
-python scripts\verify.py           # 预期最后一行：ALL CHECKS PASSED (9/9)
-python -m pytest tests -q          # 预期：12 passed
+python scripts\verify.py           # 预期最后一行：ALL CHECKS PASSED (13/13)
+python -m pytest tests -q          # 预期：16 passed
+python scripts\evaluate.py         # 预期：Top-1 准确率 100%（24 条合成样本）
 ```
 
 接入真实模型（可选）：把 `config.example.yaml` 里的 `${SOLAR_MODEL_*}` 配好环境变量后复制为 `config.yaml`；`embedding_model` 留空则只走 FTS。
@@ -90,7 +96,17 @@ python -m pytest tests -q          # 预期：12 passed
 | GET | `/wiki/nodes`、`/wiki/graph`、`/wiki/nodes/{id}/neighbors` | wiki:read |
 | GET | `/wiki/view?api_key=` | wiki:read（单文件 HTML） |
 | POST | `/agent/ask` | agent:ask |
-| POST | `/triage/advise` | triage:advise |
+| POST | `/triage/advise` | triage:advise（不落库） |
+| POST | `/triage/decisions` | triage:advise（落库为 pending_confirmation） |
+| GET | `/triage/decisions`、`/triage/decisions/{id}` | triage:advise |
+| POST | `/triage/decisions/{id}/safety` | triage:confirm（仅安全专员） |
+| POST | `/triage/decisions/{id}/confirm` | triage:confirm（按首位候选匹配角色） |
+| POST | `/triage/decisions/{id}/export` | decision:export（必须 confirmed） |
+| POST/GET | `/assets` | asset:write / asset:read |
+| POST/GET | `/inspections` | inspection:write / asset:read |
+| POST | `/inspections/{id}/submit` | inspection:write（自动建缺陷） |
+| GET | `/defects` | asset:read |
+| POST | `/defects/{id}/close` | inspection:write（必须写说明） |
 | GET/POST/PATCH | `/admin/users` | admin:users |
 | POST | `/admin/tenants` | admin:tenants |
 | GET | `/audit` | audit:read |
@@ -109,14 +125,17 @@ Invoke-RestMethod http://127.0.0.1:8010/agent/ask -Method Post -Headers $h `
 ## 6. 实现要点
 
 - **中文检索**：`unicode61` 会把连续汉字当一个 token，故入库与查询都做"逐字加空格"，查询再拆成二元组用 OR 交给 bm25。
-- **证据门槛**：`/triage/advise` 的置信度只由"规则强度 × 证据"决定，图谱里没有对应原因节点时就返回 `confidence=null`、`evidence_status=insufficient`。
-- **降级路径**：模型未配置走检索摘录；模型超时/返回不合规直接返回错误码并转人工，不返回半成品答案；回答命中"预计增发/可节省"等词直接拦截。
-- **审计**：入库、建图、分流、问答、建人、改角色全部落 `audit`，含 `before/after` 与 `request_id`。
+- **证据门槛**：置信度只由"规则强度 × 证据"决定，图谱里没有对应原因节点时就返回 `confidence=null`、`evidence_status=insufficient`。
+- **双卡点**：安全审查（safety_officer）与人工确认（按首位候选匹配角色）相互独立；同一人不能双签；未 `confirmed` 导出直接 409。
+- **降级路径**：模型未配置走检索摘录；模型超时/返回不合规直接返回错误码并转人工；回答命中"预计增发/可节省"等词直接拦截。
+- **阈值可配**：`config.yaml` 的 `thresholds` 决定偏差分档、置信度下限、复核比例，决策落库时带 `threshold_version`。
+- **审计**：入库、建图、分流、过卡点、导出、建人、改角色全部落 `audit`，含 `before/after` 与 `request_id`。
 - **合成隔离**：`synthetic_only=true` 时非 synthetic 文档写入返回 409。
 
 ## 7. 已知边界
 
-- 分流建议不落库、不确认、不导出工单；双卡点确认与工单草稿属于下一阶段。
+- 工单只生成 markdown 草稿，不自动派工、不回写任何系统；导出内容固定带水印与免责声明。
+- 评测样本是 24 条合成标注，100% 只说明规则与标注自洽，不代表真实场景 95% 已达成。
 - 向量检索为 Python 暴力余弦，规模上限由 `rag.max_scan` 控制，适合单站万级 chunk。
 - 认证只有 API Key，无登录态与刷新；生产需接 IdP 或网关。
 - 图谱视图为演示级放射布局，无拖拽与编辑。

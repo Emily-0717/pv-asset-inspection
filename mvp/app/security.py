@@ -30,11 +30,16 @@ CAP_TRIAGE_CONFIRM = "triage:confirm"
 CAP_ADMIN_USERS = "admin:users"
 CAP_ADMIN_TENANTS = "admin:tenants"
 CAP_AUDIT_READ = "audit:read"
+CAP_ASSET_READ = "asset:read"
+CAP_ASSET_WRITE = "asset:write"
+CAP_INSPECTION_WRITE = "inspection:write"
+CAP_DECISION_EXPORT = "decision:export"
 
 ALL_CAPS = {
     CAP_KNOWLEDGE_READ, CAP_KNOWLEDGE_WRITE, CAP_WIKI_READ, CAP_WIKI_WRITE,
     CAP_AGENT_ASK, CAP_TRIAGE_ADVISE, CAP_TRIAGE_CONFIRM,
     CAP_ADMIN_USERS, CAP_ADMIN_TENANTS, CAP_AUDIT_READ,
+    CAP_ASSET_READ, CAP_ASSET_WRITE, CAP_INSPECTION_WRITE, CAP_DECISION_EXPORT,
 }
 
 # 角色 → 能力集合；tier 是给界面看的层级，cap 才是真正的闸门
@@ -48,42 +53,44 @@ ROLE_POLICY: dict[str, dict] = {
             CAP_KNOWLEDGE_READ, CAP_KNOWLEDGE_WRITE, CAP_WIKI_READ, CAP_WIKI_WRITE,
             CAP_AGENT_ASK, CAP_TRIAGE_ADVISE, CAP_TRIAGE_CONFIRM,
             CAP_ADMIN_USERS, CAP_AUDIT_READ,
+            CAP_ASSET_READ, CAP_ASSET_WRITE, CAP_INSPECTION_WRITE, CAP_DECISION_EXPORT,
         },
     },
-    # 资产经理：能确认分流结论，不能改原始数据（由写入能力缺失来体现）
+    # 资产经理：能确认分流结论与导出，不能改原始数据（由写入能力缺失来体现）
     "asset_manager": {
         "tier": "L3",
         "caps": {CAP_KNOWLEDGE_READ, CAP_WIKI_READ, CAP_AGENT_ASK, CAP_TRIAGE_ADVISE,
-                 CAP_TRIAGE_CONFIRM, CAP_AUDIT_READ},
+                 CAP_TRIAGE_CONFIRM, CAP_AUDIT_READ, CAP_ASSET_READ, CAP_DECISION_EXPORT},
     },
     # 安全专员：独立卡点，可看审计、可驳回
     "safety_officer": {
         "tier": "L3",
         "caps": {CAP_KNOWLEDGE_READ, CAP_WIKI_READ, CAP_AGENT_ASK, CAP_TRIAGE_CONFIRM,
-                 CAP_AUDIT_READ},
+                 CAP_AUDIT_READ, CAP_ASSET_READ},
     },
     # 清洗调度员：能写知识、能确认清洗类结论，不能确认限功率（服务层再判）
     "cleaning_dispatcher": {
         "tier": "L2",
         "caps": {CAP_KNOWLEDGE_READ, CAP_KNOWLEDGE_WRITE, CAP_WIKI_READ, CAP_AGENT_ASK,
-                 CAP_TRIAGE_ADVISE, CAP_TRIAGE_CONFIRM},
+                 CAP_TRIAGE_ADVISE, CAP_TRIAGE_CONFIRM, CAP_ASSET_READ},
     },
     # 数据工程师：管数据与知识，不改业务结论
     "data_engineer": {
         "tier": "L2",
         "caps": {CAP_KNOWLEDGE_READ, CAP_KNOWLEDGE_WRITE, CAP_WIKI_READ, CAP_WIKI_WRITE,
-                 CAP_AGENT_ASK, CAP_TRIAGE_ADVISE},
+                 CAP_AGENT_ASK, CAP_TRIAGE_ADVISE, CAP_ASSET_READ, CAP_ASSET_WRITE},
     },
-    # 巡检员：只能写现场知识，不能导出全站（MVP 未提供导出接口）
+    # 巡检员：写现场知识与巡检记录，不能导出全站
     "inspector": {
         "tier": "L2",
         "caps": {CAP_KNOWLEDGE_READ, CAP_KNOWLEDGE_WRITE, CAP_WIKI_READ, CAP_AGENT_ASK,
-                 CAP_TRIAGE_ADVISE},
+                 CAP_TRIAGE_ADVISE, CAP_ASSET_READ, CAP_INSPECTION_WRITE},
     },
     # 财务：只读汇总 + 图谱只读，不给任何写权限
     "finance_manager": {"tier": "L1", "caps": {CAP_KNOWLEDGE_READ, CAP_WIKI_READ, CAP_AGENT_ASK}},
-    # 只读访客：可看知识与图谱（图谱只读不涉及明细）
-    "viewer": {"tier": "L1", "caps": {CAP_KNOWLEDGE_READ, CAP_WIKI_READ, CAP_AGENT_ASK}},
+    # 只读访客：可看知识、图谱与资产台账，不涉及明细写入
+    "viewer": {"tier": "L1", "caps": {CAP_KNOWLEDGE_READ, CAP_WIKI_READ, CAP_AGENT_ASK,
+                                      CAP_ASSET_READ}},
 }
 
 

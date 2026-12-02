@@ -186,6 +186,39 @@ def seed_wiki(conn) -> None:
     conn.commit()
 
 
+def seed_assets(conn) -> None:
+    """写入演示资产树：站点 → 3 个单元 → U-03 下 2 个组串 + 1 台逆变器。
+
+    用 label 去重，保证脚本可重复执行；unit_code 与分流样例 U-03 对齐。
+    """
+    tree = [
+        ("site", "晨曦光伏（合成）", None, None, 2600.0),
+        ("unit", "1 号单元", "晨曦光伏（合成）", "U-01", 800.0),
+        ("unit", "2 号单元", "晨曦光伏（合成）", "U-02", 900.0),
+        ("unit", "3 号单元", "晨曦光伏（合成）", "U-03", 900.0),
+        ("string", "U-03-组串 1", "3 号单元", "U-03", 150.0),
+        ("string", "U-03-组串 2", "3 号单元", "U-03", 150.0),
+        ("inverter", "U-03-逆变器 A", "3 号单元", "U-03", 300.0),
+    ]
+    ids: dict[str, str] = {}
+    for kind, label, parent_label, unit_code, capacity in tree:
+        row = conn.execute(
+            "SELECT asset_id FROM assets WHERE tenant_id='t_solar' AND label=?", (label,)
+        ).fetchone()
+        if row:
+            ids[label] = row["asset_id"]
+            continue
+        asset_id = new_id("ast")
+        conn.execute(
+            """INSERT INTO assets(asset_id, tenant_id, parent_id, kind, label, unit_code, capacity_kw, status, created_at)
+               VALUES(?,?,?,?,?,?,?,?,?)""",
+            (asset_id, "t_solar", ids.get(parent_label) if parent_label else None,
+             kind, label, unit_code, capacity, "active", now_iso()),
+        )
+        ids[label] = asset_id
+    conn.commit()
+
+
 def bootstrap(config_path: str | None = None) -> dict[str, int]:
     """建表 + 灌样例；返回各表计数，便于初始化脚本自检。"""
     settings = load_settings(config_path)
@@ -195,6 +228,7 @@ def bootstrap(config_path: str | None = None) -> dict[str, int]:
         seed_users(conn)
         seed_docs(conn)
         seed_wiki(conn)
+        seed_assets(conn)
         counts = {
             "tenants": conn.execute("SELECT COUNT(*) AS c FROM tenants").fetchone()["c"],
             "users": conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"],
@@ -202,6 +236,7 @@ def bootstrap(config_path: str | None = None) -> dict[str, int]:
             "chunks": conn.execute("SELECT COUNT(*) AS c FROM knowledge_chunks").fetchone()["c"],
             "nodes": conn.execute("SELECT COUNT(*) AS c FROM wiki_nodes").fetchone()["c"],
             "edges": conn.execute("SELECT COUNT(*) AS c FROM wiki_edges").fetchone()["c"],
+            "assets": conn.execute("SELECT COUNT(*) AS c FROM assets").fetchone()["c"],
         }
     finally:
         conn.close()

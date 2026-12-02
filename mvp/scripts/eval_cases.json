@@ -1,0 +1,31 @@
+[
+  {"id": "E01", "label": "dust", "unit_code": "U-01", "actual_kwh": 850, "theoretical_kwh": 1000, "irradiance": 820, "alarms": [], "days_since_cleaning": 62, "shading_logged": false, "data_quality_ok": true},
+  {"id": "E02", "label": "dust", "unit_code": "U-02", "actual_kwh": 780, "theoretical_kwh": 1000, "irradiance": 800, "alarms": [], "days_since_cleaning": 45, "shading_logged": false, "data_quality_ok": true},
+  {"id": "E03", "label": "dust", "unit_code": "U-03", "actual_kwh": 820, "theoretical_kwh": 1000, "irradiance": 780, "alarms": [], "days_since_cleaning": 38, "shading_logged": false, "data_quality_ok": true},
+  {"id": "E04", "label": "dust", "unit_code": "U-04", "actual_kwh": 900, "theoretical_kwh": 1000, "irradiance": 850, "alarms": [], "days_since_cleaning": 90, "shading_logged": false, "data_quality_ok": true},
+  {"id": "E05", "label": "dust", "unit_code": "U-05", "actual_kwh": 860, "theoretical_kwh": 1000, "irradiance": 810, "alarms": [], "days_since_cleaning": 31, "shading_logged": false, "data_quality_ok": true},
+  {"id": "E06", "label": "dust", "unit_code": "U-06", "actual_kwh": 700, "theoretical_kwh": 1000, "irradiance": 790, "alarms": [], "days_since_cleaning": 120, "shading_logged": false, "data_quality_ok": true},
+
+  {"id": "E07", "label": "curtailment", "unit_code": "U-07", "actual_kwh": 600, "theoretical_kwh": 1000, "irradiance": 800, "alarms": ["CURTAIL"], "days_since_cleaning": 10, "shading_logged": false, "data_quality_ok": true},
+  {"id": "E08", "label": "curtailment", "unit_code": "U-08", "actual_kwh": 650, "theoretical_kwh": 1000, "irradiance": 780, "alarms": ["DERATE", "OVERTEMP"], "days_since_cleaning": 12, "shading_logged": false, "data_quality_ok": true},
+  {"id": "E09", "label": "curtailment", "unit_code": "U-09", "actual_kwh": 500, "theoretical_kwh": 1000, "irradiance": 820, "alarms": ["GRID_LIMIT"], "days_since_cleaning": 8, "shading_logged": false, "data_quality_ok": true},
+  {"id": "E10", "label": "curtailment", "unit_code": "U-10", "actual_kwh": 710, "theoretical_kwh": 1000, "irradiance": 760, "alarms": ["COMM_LOSS"], "days_since_cleaning": 15, "shading_logged": false, "data_quality_ok": true},
+  {"id": "E11", "label": "curtailment", "unit_code": "U-11", "actual_kwh": 680, "theoretical_kwh": 1000, "irradiance": 800, "alarms": ["POWER_LIMIT"], "days_since_cleaning": 45, "shading_logged": true, "data_quality_ok": true},
+
+  {"id": "E12", "label": "shading", "unit_code": "U-12", "actual_kwh": 830, "theoretical_kwh": 1000, "irradiance": 800, "alarms": [], "days_since_cleaning": 12, "shading_logged": true, "data_quality_ok": true},
+  {"id": "E13", "label": "shading", "unit_code": "U-13", "actual_kwh": 870, "theoretical_kwh": 1000, "irradiance": 810, "alarms": [], "days_since_cleaning": 20, "shading_logged": true, "data_quality_ok": true},
+  {"id": "E14", "label": "shading", "unit_code": "U-14", "actual_kwh": 800, "theoretical_kwh": 1000, "irradiance": 790, "alarms": [], "days_since_cleaning": 15, "shading_logged": true, "data_quality_ok": true},
+  {"id": "E15", "label": "shading", "unit_code": "U-15", "actual_kwh": 760, "theoretical_kwh": 1000, "irradiance": 800, "alarms": [], "days_since_cleaning": 18, "shading_logged": true, "data_quality_ok": true},
+  {"id": "E16", "label": "shading", "unit_code": "U-16", "actual_kwh": 900, "theoretical_kwh": 1000, "irradiance": 820, "alarms": [], "days_since_cleaning": 25, "shading_logged": true, "data_quality_ok": true},
+
+  {"id": "E17", "label": "data_quality", "unit_code": "U-17", "actual_kwh": 400, "theoretical_kwh": 1000, "irradiance": 800, "alarms": [], "days_since_cleaning": 5, "shading_logged": false, "data_quality_ok": false},
+  {"id": "E18", "label": "data_quality", "unit_code": "U-18", "actual_kwh": 300, "theoretical_kwh": 1000, "irradiance": 700, "alarms": [], "days_since_cleaning": 6, "shading_logged": false, "data_quality_ok": false},
+  {"id": "E19", "label": "data_quality", "unit_code": "U-19", "actual_kwh": 500, "theoretical_kwh": 1000, "irradiance": 780, "alarms": [], "days_since_cleaning": 4, "shading_logged": false, "data_quality_ok": false},
+  {"id": "E20", "label": "data_quality", "unit_code": "U-20", "actual_kwh": 450, "theoretical_kwh": 1000, "irradiance": 760, "alarms": [], "days_since_cleaning": 3, "shading_logged": false, "data_quality_ok": false},
+
+  {"id": "E21", "label": "other", "unit_code": "U-21", "actual_kwh": 930, "theoretical_kwh": 1000, "irradiance": 800, "alarms": [], "days_since_cleaning": 5, "shading_logged": false, "data_quality_ok": true},
+  {"id": "E22", "label": "other", "unit_code": "U-22", "actual_kwh": 950, "theoretical_kwh": 1000, "irradiance": 810, "alarms": [], "days_since_cleaning": 2, "shading_logged": false, "data_quality_ok": true},
+
+  {"id": "E23", "label": "none", "unit_code": "U-23", "actual_kwh": 1000, "theoretical_kwh": 1000, "irradiance": 820, "alarms": [], "days_since_cleaning": 7, "shading_logged": false, "data_quality_ok": true},
+  {"id": "E24", "label": "none", "unit_code": "U-24", "actual_kwh": 995, "theoretical_kwh": 1000, "irradiance": 800, "alarms": [], "days_since_cleaning": 10, "shading_logged": false, "data_quality_ok": true}
+]
