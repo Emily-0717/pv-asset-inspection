@@ -34,11 +34,3 @@ rag:
 harness:
   max_steps: 4                  # 工具调用轮数预算
   tool_timeout_seconds: 8
-
-thresholds:
-  version: "2026.11-v1"         # 阈值版本，写入决策并在响应里回显
-  deviation_warn: 0.12          # 偏差提示线
-  deviation_alert: 0.20         # 偏差告警线
-  confidence_floor: 0.60        # 低于此值只提示，不进建议导出
-  review_sample_ratio: 0.20     # 安全专员复核抽样比例
-  min_other_deviation: 0.03     # 低于此偏差不生成"其他原因"候选

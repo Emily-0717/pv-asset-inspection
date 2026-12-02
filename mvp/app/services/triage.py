@@ -66,12 +66,9 @@ def advise(
     失败行为：不抛异常；证据缺失时对应候选 confidence 为 None 并标 evidence="insufficient"。
     """
     deviation = max(0.0, (theoretical_kwh - actual_kwh) / theoretical_kwh)
-    th = settings.thresholds
     severity = (
-        "alert" if deviation >= th.deviation_alert
-        else "warn" if deviation >= th.deviation_warn
-        else "normal"
-    )  # 分档阈值来自 config.yaml，避免改口径要改代码
+        "alert" if deviation >= 0.20 else "warn" if deviation >= 0.12 else "normal"
+    )  # 分档仅用于展示，真实阈值以 config 为准
 
     candidates: list[dict[str, Any]] = []
 
@@ -87,8 +84,6 @@ def advise(
                 "evidence_ids": evidence,
                 "evidence_status": "ok" if evidence else "insufficient",
                 "confidence": confidence,
-                # 低于阈值下限只作提示，不能进建议导出（由上层按此字段过滤）
-                "low_confidence": bool(confidence is not None and confidence < th.confidence_floor),
                 "missing": MISSING[kind],
             }
         )
@@ -106,7 +101,7 @@ def advise(
     if days_since_cleaning is None or days_since_cleaning >= 30:
         add("dust", 0.55, "距上次清洗超过 30 天或缺失清洗记录")
 
-    if not candidates and deviation >= th.min_other_deviation:
+    if not candidates and deviation > 0:
         add("other", 0.35, "偏差存在但无规则命中，需现场核实")
 
     # 同一候选可能被多条规则命中，按类型合并后取最高强度

@@ -26,7 +26,7 @@
 | [技术方案.md](技术方案.md) | 分流辅助智能体的技术方案（架构、数据模型、权限、API、指标基线） |
 | [技术方案.docx](技术方案.docx) | 同一方案的 Word 版，便于评审打印 |
 | [对话提示词.md](对话提示词.md) | 需求提示词与复用版提示词 |
-| [mvp/](mvp/) | 可运行 MVP：FastAPI + SQLite + RAG（FTS5）+ Wiki 图谱 + 自建 Harness + 资产巡检 + 双卡点分流 + 多租户分层权限 |
+| [mvp/](mvp/) | 可运行 MVP：FastAPI + SQLite + RAG（FTS5）+ Wiki 图谱 + 自建 Harness + 多租户分层权限 |
 
 MVP 启动与自测：
 

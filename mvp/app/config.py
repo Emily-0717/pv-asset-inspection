@@ -97,19 +97,6 @@ class HarnessCfg(BaseModel):
     tool_timeout_seconds: float = Field(default=8.0, gt=0)
 
 
-class ThresholdsCfg(BaseModel):
-    """业务阈值：只放配置，代码里不写死；version 会随决策一起落库。"""
-
-    model_config = ConfigDict(extra="forbid")
-
-    version: str = "2026.11-v1"
-    deviation_warn: float = Field(default=0.12, ge=0.0, le=1.0)
-    deviation_alert: float = Field(default=0.20, ge=0.0, le=1.0)
-    confidence_floor: float = Field(default=0.60, ge=0.0, le=1.0)
-    review_sample_ratio: float = Field(default=0.20, ge=0.0, le=1.0)
-    min_other_deviation: float = Field(default=0.03, ge=0.0, le=1.0)
-
-
 class Settings(BaseModel):
     """配置树根节点；source_path 记录来源，便于 /health 回显。"""
 
@@ -121,14 +108,11 @@ class Settings(BaseModel):
     model: ModelCfg = ModelCfg()
     rag: RagCfg = RagCfg()
     harness: HarnessCfg = HarnessCfg()
-    thresholds: ThresholdsCfg = ThresholdsCfg()
     source_path: str = ""
 
     @property
     def threshold_version(self) -> str:
-        """阈值版本取配置里的 version；缺失时退回文件修改时间，避免空值。"""
-        if self.thresholds.version:
-            return self.thresholds.version
+        """阈值版本当前取配置文件修改时间，配置一改版本自动变，避免"改了没记录"。"""
         try:
             return str(int(Path(self.source_path).stat().st_mtime)) if self.source_path else "0"
         except OSError:

@@ -12,23 +12,13 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
 
 from .services import rag, wiki
-from .services import assets as asset_svc
-from .services import decisions as decision_svc
 from .config import Settings
 from .db import audit, get_conn, new_id, now_iso
 from .errors import AppError, ErrorCode
 from .response import ok
 from .schemas import (
     AskIn,
-    AssetIn,
-    ConfirmIn,
-    DecisionIn,
-    DefectCloseIn,
     DocIn,
-    ExportIn,
-    InspectionIn,
-    InspectionSubmitIn,
-    SafetyIn,
     TenantIn,
     TriageIn,
     UserIn,
@@ -40,15 +30,10 @@ from .security import (
     CAP_ADMIN_TENANTS,
     CAP_ADMIN_USERS,
     CAP_AGENT_ASK,
-    CAP_ASSET_READ,
-    CAP_ASSET_WRITE,
     CAP_AUDIT_READ,
-    CAP_DECISION_EXPORT,
-    CAP_INSPECTION_WRITE,
     CAP_KNOWLEDGE_READ,
     CAP_KNOWLEDGE_WRITE,
     CAP_TRIAGE_ADVISE,
-    CAP_TRIAGE_CONFIRM,
     CAP_WIKI_READ,
     CAP_WIKI_WRITE,
     ROLE_POLICY,
@@ -466,212 +451,6 @@ def list_audit(
                 pass
         items.append(item)
     return ok({"items": items, "count": len(items)})
-
-
-@router.post("/assets")
-def create_asset(
-    payload: AssetIn,
-    request: Request,
-    principal: Principal = Depends(require(CAP_ASSET_WRITE)),
-    conn: sqlite3.Connection = Depends(get_conn),
-) -> dict[str, Any]:
-    """登记资产节点（站/单元/组串/逆变器）；父子必须同租户。"""
-    asset = asset_svc.create_asset(
-        conn, principal.tenant_id, kind=payload.kind, label=payload.label,
-        parent_id=payload.parent_id, unit_code=payload.unit_code, capacity_kw=payload.capacity_kw,
-    )
-    _audit(conn, request, principal, "ASSET_CREATE", "asset", asset["asset_id"],
-           after={"kind": payload.kind, "label": payload.label})
-    return ok(asset)
-
-
-@router.get("/assets")
-def list_assets(
-    request: Request,
-    unit_code: str | None = Query(default=None),
-    tenant: str | None = Query(default=None),
-    principal: Principal = Depends(require(CAP_ASSET_READ)),
-    conn: sqlite3.Connection = Depends(get_conn),
-) -> dict[str, Any]:
-    """列资产台账；前端按 parent_id 自行组树。"""
-    tenant_id = resolve_tenant(principal, tenant)
-    items = asset_svc.list_assets(conn, tenant_id, unit_code)
-    return ok({"items": items, "count": len(items)})
-
-
-@router.post("/inspections")
-def create_inspection(
-    payload: InspectionIn,
-    request: Request,
-    principal: Principal = Depends(require(CAP_INSPECTION_WRITE)),
-    conn: sqlite3.Connection = Depends(get_conn),
-) -> dict[str, Any]:
-    """创建计划态巡检任务。"""
-    data = asset_svc.create_inspection(
-        conn, principal.tenant_id, asset_id=payload.asset_id,
-        scheduled_at=payload.scheduled_at, items=payload.items, created_by=principal.user_id,
-    )
-    _audit(conn, request, principal, "INSPECTION_CREATE", "inspection", data["inspection_id"],
-           after={"asset_id": payload.asset_id})
-    return ok(data)
-
-
-@router.get("/inspections")
-def list_inspections(
-    request: Request,
-    status: str | None = Query(default=None, pattern="^(planned|submitted)$"),
-    principal: Principal = Depends(require(CAP_ASSET_READ)),
-    conn: sqlite3.Connection = Depends(get_conn),
-) -> dict[str, Any]:
-    """列巡检任务，可按状态过滤。"""
-    items = asset_svc.list_inspections(conn, principal.tenant_id, status)
-    return ok({"items": items, "count": len(items)})
-
-
-@router.post("/inspections/{inspection_id}/submit")
-def submit_inspection(
-    inspection_id: str,
-    payload: InspectionSubmitIn,
-    request: Request,
-    principal: Principal = Depends(require(CAP_INSPECTION_WRITE)),
-    conn: sqlite3.Connection = Depends(get_conn),
-) -> dict[str, Any]:
-    """提交巡检结果；有 issue 的项自动生成缺陷。"""
-    data = asset_svc.submit_inspection(
-        conn, principal.tenant_id, inspection_id,
-        [item.model_dump() for item in payload.results], principal.user_id,
-    )
-    _audit(conn, request, principal, "INSPECTION_SUBMIT", "inspection", inspection_id,
-           after={"defects": len(data["defects"])})
-    return ok(data)
-
-
-@router.get("/defects")
-def list_defects(
-    request: Request,
-    status: str | None = Query(default=None, pattern="^(open|closed)$"),
-    principal: Principal = Depends(require(CAP_ASSET_READ)),
-    conn: sqlite3.Connection = Depends(get_conn),
-) -> dict[str, Any]:
-    """列缺陷；默认全部。"""
-    items = asset_svc.list_defects(conn, principal.tenant_id, status)
-    return ok({"items": items, "count": len(items)})
-
-
-@router.post("/defects/{defect_id}/close")
-def close_defect(
-    defect_id: str,
-    payload: DefectCloseIn,
-    request: Request,
-    principal: Principal = Depends(require(CAP_INSPECTION_WRITE)),
-    conn: sqlite3.Connection = Depends(get_conn),
-) -> dict[str, Any]:
-    """消缺；必须写处置说明，重复关闭返回 409。"""
-    data = asset_svc.close_defect(
-        conn, principal.tenant_id, defect_id,
-        note=payload.note, evidence_id=payload.evidence_id, actor_id=principal.user_id,
-    )
-    _audit(conn, request, principal, "DEFECT_CLOSE", "defect", defect_id,
-           after={"note": payload.note})
-    return ok(data)
-
-
-@router.post("/triage/decisions")
-def create_decision(
-    payload: DecisionIn,
-    request: Request,
-    principal: Principal = Depends(require(CAP_TRIAGE_ADVISE)),
-    conn: sqlite3.Connection = Depends(get_conn),
-) -> dict[str, Any]:
-    """分流并落库为 pending_confirmation（不是最终结论）。"""
-    data = decision_svc.create(
-        conn, _settings(request), principal.tenant_id,
-        unit_code=payload.unit_code, actual_kwh=payload.actual_kwh,
-        theoretical_kwh=payload.theoretical_kwh, irradiance=payload.irradiance,
-        alarms=payload.alarms, days_since_cleaning=payload.days_since_cleaning,
-        shading_logged=payload.shading_logged, data_quality_ok=payload.data_quality_ok,
-        created_by=principal.user_id,
-    )
-    _audit(conn, request, principal, "DECISION_CREATE", "decision", data["decision_id"],
-           after={"candidates": [c["type"] for c in data["candidates"]]})
-    return ok(data)
-
-
-@router.get("/triage/decisions")
-def list_decisions(
-    request: Request,
-    status: str | None = Query(default=None),
-    limit: int = Query(default=50, ge=1, le=200),
-    principal: Principal = Depends(require(CAP_TRIAGE_ADVISE)),
-    conn: sqlite3.Connection = Depends(get_conn),
-) -> dict[str, Any]:
-    """列分流结论；状态过滤可选。"""
-    items = decision_svc.list_decisions(conn, principal.tenant_id, limit, status)
-    return ok({"items": items, "count": len(items)})
-
-
-@router.get("/triage/decisions/{decision_id}")
-def get_decision(
-    decision_id: str,
-    request: Request,
-    principal: Principal = Depends(require(CAP_TRIAGE_ADVISE)),
-    conn: sqlite3.Connection = Depends(get_conn),
-) -> dict[str, Any]:
-    """读单条结论及其双卡点状态。"""
-    return ok(decision_svc.get(conn, principal.tenant_id, decision_id))
-
-
-@router.post("/triage/decisions/{decision_id}/safety")
-def safety_review(
-    decision_id: str,
-    payload: SafetyIn,
-    request: Request,
-    principal: Principal = Depends(require(CAP_TRIAGE_CONFIRM)),
-    conn: sqlite3.Connection = Depends(get_conn),
-) -> dict[str, Any]:
-    """安全审查卡点；block 会立刻把结论降为 safety_blocked。"""
-    data = decision_svc.safety_review(
-        conn, principal.tenant_id, decision_id,
-        result=payload.result, note=payload.note,
-        reviewer_id=principal.user_id, reviewer_role=principal.role,
-    )
-    _audit(conn, request, principal, "SAFETY_REVIEW", "decision", decision_id,
-           after={"result": payload.result, "status": data["status"]})
-    return ok(data)
-
-
-@router.post("/triage/decisions/{decision_id}/confirm")
-def confirm_decision(
-    decision_id: str,
-    payload: ConfirmIn,
-    request: Request,
-    principal: Principal = Depends(require(CAP_TRIAGE_CONFIRM)),
-    conn: sqlite3.Connection = Depends(get_conn),
-) -> dict[str, Any]:
-    """人工确认卡点；角色按首位候选匹配，且不能与安全审查同一人。"""
-    data = decision_svc.confirm(
-        conn, principal.tenant_id, decision_id,
-        action=payload.action, note=payload.note,
-        actor_id=principal.user_id, actor_role=principal.role,
-    )
-    _audit(conn, request, principal, "DECISION_CONFIRM", "decision", decision_id,
-           after={"action": payload.action, "status": data["status"]})
-    return ok(data)
-
-
-@router.post("/triage/decisions/{decision_id}/export")
-def export_decision(
-    decision_id: str,
-    payload: ExportIn,
-    request: Request,
-    principal: Principal = Depends(require(CAP_DECISION_EXPORT)),
-    conn: sqlite3.Connection = Depends(get_conn),
-) -> dict[str, Any]:
-    """导出只读建议草稿；未过双卡点一律 409。"""
-    data = decision_svc.export_markdown(conn, principal.tenant_id, decision_id)
-    _audit(conn, request, principal, "DECISION_EXPORT", "decision", decision_id,
-           after={"format": payload.format, "bytes": len(data["content"])})
-    return ok(data)
 
 
 @router.get("/", response_class=HTMLResponse, include_in_schema=False)
