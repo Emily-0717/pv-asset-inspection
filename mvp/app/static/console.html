@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>晨曦光伏 · 分流控制台</title>
+<style>
+  :root{
+    --bg:#f5f6f2; --card:#fff; --ink:#1f2a1c; --muted:#6b7566; --line:#e2e7dc;
+    --accent:#2d654f; --warn:#b4713f; --danger:#b4533f; --ok:#4a7d5a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  header{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid var(--line);
+         padding:10px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.3px}
+  header .sp{flex:1}
+  input,select,textarea,button{font:inherit;color:inherit}
+  input,select,textarea{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:#fff}
+  input:focus,textarea:focus,select:focus{outline:2px solid #cfe0d4;border-color:#b9cdbf}
+  button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;cursor:pointer}
+  button:hover{background:#f3f6ef}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:hover{background:#255543}
+  button.ghost{border-style:dashed}
+  button.danger{color:var(--danger);border-color:#e6c9c2}
+  nav{display:flex;gap:6px;padding:10px 16px 0;flex-wrap:wrap}
+  nav a{padding:8px 14px;border-radius:8px 8px 0 0;color:var(--muted);text-decoration:none;border:1px solid transparent}
+  nav a.on{background:#fff;border-color:var(--line);border-bottom-color:#fff;color:var(--ink);font-weight:600}
+  main{padding:0 16px 40px;max-width:1100px;margin:0 auto}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-top:12px}
+  .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+  .kpi{font-size:24px;font-weight:700;line-height:1.2}
+  .muted{color:var(--muted);font-size:12.5px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #eef1ea;vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12px}
+  tr:hover td{background:#fbfcf9}
+  .tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11.5px;background:#eef2e6;color:#4a5b43}
+  .tag.p0{background:#f7e3dc;color:#8d3d2c}
+  .tag.ok{background:#e3f0e6;color:#2f6242}
+  .tag.warn{background:#f8ecdd;color:#8a5a2b}
+  .tag.err{background:#f7e0dc;color:#8d3a2c}
+  pre{background:#f7f8f4;border:1px solid var(--line);border-radius:8px;padding:10px;
+      overflow:auto;font:12px/1.5 Consolas,monospace;max-height:340px}
+  .tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:8px}
+  .tabs button{border:none;background:none;border-bottom:2px solid transparent;border-radius:0;padding:8px 10px;color:var(--muted)}
+  .tabs button.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+  #toast{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:50}
+  .toast{background:#233b2e;color:#fff;padding:9px 14px;border-radius:8px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.15)}
+  .toast.err{background:#7d3226}
+  .modal{position:fixed;inset:0;background:rgba(20,30,24,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:40}
+  .modal.show{display:flex}
+  .modal .box{background:#fff;border-radius:12px;max-width:760px;width:100%;max-height:86vh;overflow:auto;padding:16px}
+  .empty{color:var(--muted);padding:14px 0;text-align:center}
+  @media(max-width:640px){ header h1{font-size:13px} .hide-sm{display:none} }
+</style>
+</head>
+<body>
+<header>
+  <h1>晨曦光伏 · 分流控制台</h1>
+  <span class="tag" id="roleTag">未连接</span>
+  <span class="sp"></span>
+  <select id="keySel" title="切换演示身份">
+    <option value="sk_viewer_demo">只读访客 (viewer)</option>
+    <option value="sk_engineer_demo">数据工程师 (data_engineer)</option>
+    <option value="sk_inspector_demo">巡检员 (inspector)</option>
+    <option value="sk_asset_demo">资产经理 (asset_manager)</option>
+    <option value="sk_safety_demo">安全专员 (safety_officer)</option>
+    <option value="sk_clean_demo">清洗调度 (cleaning_dispatcher)</option>
+    <option value="sk_admin_demo">租户管理员 (tenant_admin)</option>
+    <option value="sk_other_demo">他站访客 (隔离测试)</option>
+  </select>
+  <button onclick="app.reload()">刷新</button>
+</header>
+
+<nav>
+  <a href="#overview" data-tab="overview" class="on">概览</a>
+  <a href="#knowledge" data-tab="knowledge">知识库</a>
+  <a href="#assets" data-tab="assets">资产巡检</a>
+  <a href="#triage" data-tab="triage">分流结论</a>
+  <a href="#" onclick="app.openGraph();return false">知识图谱 ↗</a>
+</nav>
+
+<main><div id="view"></div></main>
+<div id="toast"></div>
+<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+
+<script>
+const state = { key: localStorage.getItem('solar_key') || 'sk_viewer_demo',
+                me: null, tab: (location.hash || '#overview').slice(1), cache: {} };
+
+async function api(path, opts = {}) {
+  const headers = { 'X-API-Key': state.key };
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(path, {
+    method: opts.method || 'GET', headers,
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  });
+  let body;
+  try { body = await res.json(); } catch (e) { throw new Error('响应不是 JSON（HTTP ' + res.status + '）'); }
+  if (!body.ok) throw new Error((body.error && body.error.code || 'ERROR') + '：' + (body.error && body.error.msg || ''));
+  return body.data;
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function toast(msg, isErr) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (isErr ? ' err' : '');
+  el.textContent = msg;
+  document.getElementById('toast').appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+function modal(html) {
+  document.getElementById('modalBox').innerHTML = html;
+  document.getElementById('modal').classList.add('show');
+}
+function closeModal() { document.getElementById('modal').classList.remove('show'); }
+document.getElementById('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+
+const app = {
+  async boot() {
+    const sel = document.getElementById('keySel');
+    sel.value = state.key;
+    sel.onchange = () => { state.key = sel.value; localStorage.setItem('solar_key', state.key); app.reload(); };
+    window.addEventListener('hashchange', () => app.switch((location.hash || '#overview').slice(1)));
+    await app.reload();
+  },
+  async reload() {
+    try {
+      state.me = await api('/auth/me');
+      document.getElementById('roleTag').textContent = `${state.me.name} · ${state.me.role} · ${state.me.tier}`;
+    } catch (e) {
+      state.me = null;
+      document.getElementById('roleTag').textContent = '未连接：' + e.message;
+    }
+    const on = [...document.querySelectorAll('nav a[data-tab]')];
+    on.forEach(a => a.classList.toggle('on', a.dataset.tab === state.tab));
+    await app.render(state.tab);
+  },
+  switch(tab) { state.tab = tab; app.reload(); },
+  async render(tab) {
+    const v = document.getElementById('view');
+    v.innerHTML = '<div class="card empty">加载中…</div>';
+    try {
+      if (tab === 'knowledge') await app.viewKnowledge(v);
+      else if (tab === 'assets') await app.viewAssets(v);
+      else if (tab === 'triage') await app.viewTriage(v);
+      else await app.viewOverview(v);
+    } catch (e) {
+      v.innerHTML = `<div class="card"><b>加载失败</b><div class="muted">${esc(e.message)}</div>
+        <div class="muted" style="margin-top:6px">若是权限错误，请右上角切换身份（例如资产经理/数据工程师）。</div></div>`;
+    }
+  },
+
+  /* ---------- 概览 ---------- */
+  async viewOverview(v) {
+    const health = await api('/health');
+    let docs = null, assets = null, decisions = null;
+    try { docs = await api('/knowledge/docs'); } catch (e) { /* 无权限时不显示 */ }
+    try { assets = await api('/assets'); } catch (e) {}
+    try { decisions = await api('/triage/decisions'); } catch (e) {}
+    const pending = decisions ? decisions.items.filter(d => d.status === 'pending_confirmation').length : null;
+    v.innerHTML = `
+      <div class="grid">
+        <div class="card"><div class="muted">知识文档</div><div class="kpi">${docs ? docs.count : '—'}</div>
+          <div class="muted">${docs ? '可检索的合成 SOP' : '当前身份无 knowledge:read'}</div></div>
+        <div class="card"><div class="muted">资产节点</div><div class="kpi">${assets ? assets.count : '—'}</div>
+          <div class="muted">站 / 单元 / 组串 / 逆变器</div></div>
+        <div class="card"><div class="muted">待确认结论</div><div class="kpi">${pending === null ? '—' : pending}</div>
+          <div class="muted">需安全审查 + 人工确认</div></div>
+        <div class="card"><div class="muted">模型能力</div><div class="kpi">${health.model_enabled ? '已启用' : '未启用'}</div>
+          <div class="muted">未启用时问答返回检索摘录</div></div>
+      </div>
+      <div class="card">
+        <div class="row"><b>运行状态</b><span class="tag">阈值 ${esc(health.threshold_version)}</span>
+          <span class="tag ${health.synthetic_only ? 'ok' : 'err'}">synthetic_only=${health.synthetic_only}</span>
+          <span class="tag">${esc(health.rag_mode)}</span></div>
+        <div class="muted" style="margin-top:8px">环境 ${esc(health.env)} · 时区 ${esc(health.timezone)} · 嵌入 ${health.embedding_enabled ? '开' : '关'}</div>
+      </div>
+      <div class="card">
+        <b>这份控制台能做什么</b>
+        <ul class="muted" style="margin:8px 0 0 18px;padding:0">
+          <li>知识库：检索 SOP，或把新的排查经验入库（需 knowledge:write）。</li>
+          <li>资产巡检：建资产节点、派巡检、提交结果，问题项自动转缺陷。</li>
+          <li>分流结论：算候选原因并落库，走安全审查与人工确认，最后导出草稿。</li>
+          <li>右上角可切换演示身份，直接看到「默认拒绝」和「跨角色不能确认」。</li>
+        </ul>
+      </div>`;
+  },
+
+  /* ---------- 知识库 ---------- */
+  async viewKnowledge(v) {
+    v.innerHTML = `
+      <div class="card">
+        <div class="tabs">
+          <button class="on" onclick="app.kDocTab('search')" id="ktSearch">检索</button>
+          <button onclick="app.kDocTab('ingest')" id="ktIngest">入库</button>
+        </div>
+        <div id="kPane"></div>
+      </div>`;
+    app.kDocTab('search');
+  },
+  kDocTab(which) {
+    document.getElementById('ktSearch').classList.toggle('on', which === 'search');
+    document.getElementById('ktIngest').classList.toggle('on', which === 'ingest');
+    const pane = document.getElementById('kPane');
+    if (which === 'search') {
+      pane.innerHTML = `
+        <div class="row">
+          <input id="kq" style="flex:1;min-width:200px" placeholder="例如：积灰怎么排查 / 限功率 告警" />
+          <button class="primary" onclick="app.kSearch()">检索</button>
+        </div>
+        <div id="kRes" style="margin-top:10px"></div>`;
+      document.getElementById('kq').addEventListener('keydown', e => { if (e.key === 'Enter') app.kSearch(); });
+    } else {
+      pane.innerHTML = `
+        <div class="row" style="margin-bottom:8px">
+          <input id="kTitle" style="flex:1" placeholder="标题，例如：组串电流离散度判断" />
+          <select id="kType"><option value="manual">手册</option><option value="sop">SOP</option>
+            <option value="case">案例</option><option value="faq">FAQ</option></select>
+        </div>
+        <textarea id="kContent" rows="7" style="width:100%" placeholder="正文（≥20 字），建议按段落写：现象、证据、处置。"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button class="primary" onclick="app.kIngest()">入库并建索引</button>
+          <span class="muted">需要 knowledge:write；当前身份可在右上角切换为数据工程师。</span>
+        </div>`;
+    }
+  },
+  async kSearch() {
+    const q = document.getElementById('kq').value.trim();
+    if (!q) return;
+    const box = document.getElementById('kRes');
+    box.innerHTML = '<div class="muted">检索中…</div>';
+    try {
+      const d = await api('/knowledge/search?top_k=6&q=' + encodeURIComponent(q));
+      if (!d.items.length) { box.innerHTML = '<div class="empty">没有命中，换个说法或先入库。</div>'; return; }
+      box.innerHTML = d.items.map(it => `
+        <div class="card" style="margin-top:8px">
+          <div class="row"><b>${esc(it.title)}</b>
+            <span class="tag">${esc(it.chunk_id)}</span>
+            <span class="tag">${esc(it.source)}</span></div>
+          <div class="muted" style="margin-top:4px">${esc(it.snippet)}</div>
+        </div>`).join('');
+    } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  },
+  async kIngest() {
+    const title = document.getElementById('kTitle').value.trim();
+    const content = document.getElementById('kContent').value.trim();
+    if (title.length < 2 || content.length < 20) { toast('标题至少 2 字、正文至少 20 字', true); return; }
+    try {
+      const d = await api('/knowledge/docs', { method: 'POST', body: { title, content, doc_type: document.getElementById('kType').value } });
+      toast(`已入库：${d.doc_id}（${d.chunks} 块）`);
+      app.kDocTab('search');
+    } catch (e) { toast(e.message, true); }
+  },
+
+  /* ---------- 资产巡检 ---------- */
+  async viewAssets(v) {
+    const [assets, defects] = await Promise.all([api('/assets'), api('/defects')]);
+    let inspections = [];
+    try { inspections = (await api('/inspections')).items; } catch (e) {}
+    const opts = assets.items.map(a => `<option value="${a.asset_id}">${esc(a.label)}（${a.kind}）</option>`).join('');
+    v.innerHTML = `
+      <div class="card">
+        <div class="row"><b>资产台账</b><span class="tag">${assets.count} 个节点</span>
+          <span class="sp" style="flex:1"></span>
+          <button onclick="app.assetForm()">+ 新建单元</button></div>
+        <table style="margin-top:8px"><thead><tr><th>名称</th><th>类型</th><th>单元</th><th>容量</th></tr></thead>
+          <tbody>${assets.items.map(a => `<tr><td>${esc(a.label)}</td><td><span class="tag">${esc(a.kind)}</span></td>
+            <td>${esc(a.unit_code || '-')}</td><td>${a.capacity_kw ?? '-'}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">暂无资产</td></tr>'}</tbody></table>
+      </div>
+
+      <div class="card">
+        <div class="row"><b>巡检任务</b><span class="tag">${inspections.length} 条</span>
+          <span style="flex:1"></span><button onclick="app.inspForm()">+ 派巡检</button></div>
+        <table style="margin-top:8px"><thead><tr><th>任务</th><th>资产</th><th>计划时间</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody>${inspections.map(i => `<tr><td class="hide-sm">${esc(i.inspection_id)}</td>
+            <td>${esc((assets.items.find(a => a.asset_id === i.asset_id) || {}).label || i.asset_id)}</td>
+            <td>${esc(i.scheduled_at)}</td><td><span class="tag ${i.status === 'submitted' ? 'ok' : 'warn'}">${esc(i.status)}</span></td>
+            <td>${i.status === 'planned' ? `<button onclick="app.inspSubmit('${i.inspection_id}')">提交结果</button>` : '—'}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">暂无巡检任务</td></tr>'}</tbody></table>
+      </div>
+
+      <div class="card">
+        <div class="row"><b>缺陷</b><span class="tag">${defects.items.filter(d => d.status === 'open').length} 个待消缺</span></div>
+        <table style="margin-top:8px"><thead><tr><th>检查项</th><th>严重度</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody>${defects.items.map(d => `<tr><td>${esc(d.item_name)}<div class="muted">${esc(d.description || '')}</div></td>
+            <td><span class="tag ${d.severity === 'high' ? 'p0' : d.severity === 'medium' ? 'warn' : ''}">${esc(d.severity)}</span></td>
+            <td><span class="tag ${d.status === 'closed' ? 'ok' : 'err'}">${esc(d.status)}</span></td>
+            <td>${d.status === 'open' ? `<button onclick="app.closeDefect('${d.defect_id}')">消缺</button>` : '—'}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">暂无缺陷</td></tr>'}</tbody></table>
+      </div>
+
+      <div class="card"><b>提示</b><div class="muted">
+        建资产 / 派巡检 / 提交结果需要 asset:write 或 inspection:write；只读访客只能看。
+        提交巡检时勾选"有问题"的项会自动生成缺陷。</div></div>`;
+  },
+  assetForm() {
+    modal(`<h3 style="margin:0 0 8px">新建资产</h3>
+      <div class="row"><select id="aKind"><option value="unit">单元</option><option value="string">组串</option>
+        <option value="inverter">逆变器</option><option value="site">站点</option></select>
+        <input id="aLabel" placeholder="名称，例如 9 号单元" style="flex:1"></div>
+      <div class="row" style="margin-top:8px"><input id="aUnit" placeholder="单元编号，例如 U-09">
+        <input id="aCap" type="number" placeholder="容量 kW" style="width:140px"></div>
+      <div class="row" style="margin-top:12px"><button class="primary" onclick="app.assetCreate()">创建</button>
+        <button onclick="closeModal()">取消</button></div>`);
+  },
+  async assetCreate() {
+    const label = document.getElementById('aLabel').value.trim();
+    if (!label) { toast('请填名称', true); return; }
+    try {
+      await api('/assets', { method: 'POST', body: {
+        kind: document.getElementById('aKind').value, label,
+        unit_code: document.getElementById('aUnit').value.trim() || null,
+        capacity_kw: Number(document.getElementById('aCap').value) || null,
+      }});
+      closeModal(); toast('资产已创建'); app.reload();
+    } catch (e) { toast(e.message, true); }
+  },
+  async inspForm() {
+    const assets = await api('/assets');
+    modal(`<h3 style="margin:0 0 8px">派巡检</h3>
+      <div class="row"><select id="iAsset">${assets.items.map(a => `<option value="${a.asset_id}">${esc(a.label)}</option>`).join('')}</select>
+        <input id="iTime" type="datetime-local"></div>
+      <div class="row" style="margin-top:8px"><input id="iItems" style="flex:1" placeholder="检查项，用逗号分隔：组件外观, 接线盒, 支架"></div>
+      <div class="row" style="margin-top:12px"><button class="primary" onclick="app.inspCreate()">创建任务</button>
+        <button onclick="closeModal()">取消</button></div>`);
+  },
+  async inspCreate() {
+    const items = document.getElementById('iItems').value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+    if (!items.length) { toast('至少一个检查项', true); return; }
+    try {
+      await api('/inspections', { method: 'POST', body: {
+        asset_id: document.getElementById('iAsset').value,
+        scheduled_at: document.getElementById('iTime').value || new Date().toISOString().slice(0, 16),
+        items,
+      }});
+      closeModal(); toast('巡检任务已创建'); app.reload();
+    } catch (e) { toast(e.message, true); }
+  },
+  async inspSubmit(id) {
+    const list = (await api('/inspections')).items;
+    const insp = list.find(i => i.inspection_id === id);
+    const rows = (insp.items || []).map((it, idx) => `
+      <tr><td>${esc(it.name)}</td>
+        <td><select id="r${idx}"><option value="ok">正常</option><option value="issue">有问题</option></select></td>
+        <td><select id="s${idx}"><option value="low">低</option><option value="medium" selected>中</option><option value="high">高</option></select></td>
+        <td><input id="n${idx}" placeholder="说明（可选）" style="width:100%"></td></tr>`).join('');
+    modal(`<h3 style="margin:0 0 8px">提交巡检结果</h3>
+      <table><thead><tr><th>检查项</th><th>结果</th><th>严重度</th><th>说明</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="row" style="margin-top:12px"><button class="primary" onclick="app.inspDoSubmit('${id}', ${(insp.items || []).length})">提交</button>
+        <button onclick="closeModal()">取消</button></div>`);
+  },
+  async inspDoSubmit(id, n) {
+    const results = [];
+    for (let i = 0; i < n; i++) {
+      results.push({ name: document.querySelector(`#r${i}`).closest('tr').querySelector('td').textContent,
+        result: document.getElementById('r' + i).value,
+        severity: document.getElementById('s' + i).value,
+        note: document.getElementById('n' + i).value });
+    }
+    try {
+      const d = await api(`/inspections/${id}/submit`, { method: 'POST', body: { results } });
+      closeModal(); toast(`已提交，生成 ${d.defects.length} 条缺陷`); app.reload();
+    } catch (e) { toast(e.message, true); }
+  },
+  async closeDefect(id) {
+    const note = prompt('处置说明（必填）：');
+    if (!note) return;
+    try { await api(`/defects/${id}/close`, { method: 'POST', body: { note } }); toast('已消缺'); app.reload(); }
+    catch (e) { toast(e.message, true); }
+  },
+
+  /* ---------- 分流结论 ---------- */
+  async viewTriage(v) {
+    let list = [];
+    try { list = (await api('/triage/decisions')).items; } catch (e) { list = null; }
+    const canAdvise = !!list;
+    v.innerHTML = `
+      <div class="card">
+        <b>新建分流</b>
+        <div class="muted">输入一次偏差事实，系统只给候选与证据，不会直接下结论。</div>
+        <div class="row" style="margin-top:8px">
+          <input id="tUnit" placeholder="单元 U-03" style="width:120px">
+          <input id="tActual" type="number" placeholder="实测 kWh" style="width:130px">
+          <input id="tTheo" type="number" placeholder="理论 kWh" style="width:130px">
+          <input id="tIrr" type="number" placeholder="辐照" style="width:110px">
+          <input id="tDays" type="number" placeholder="距清洗天数" style="width:130px">
+          <label class="muted"><input type="checkbox" id="tShade"> 遮挡台账有记录</label>
+          <label class="muted"><input type="checkbox" id="tBadData"> 数据质量异常</label>
+          <button class="primary" onclick="app.triageCreate()">计算并落库</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row"><b>结论列表</b><span class="tag">${list ? list.length : '无权限'}</span>
+          <span style="flex:1"></span><span class="muted">点击"查看"进入双卡点</span></div>
+        ${list ? `<table style="margin-top:8px"><thead><tr><th>单元</th><th>偏差</th><th>状态</th><th>安全</th><th>确认</th><th>操作</th></tr></thead>
+          <tbody>${list.map(d => `<tr><td>${esc(d.unit_code)}</td><td>${(d.deviation_ratio * 100).toFixed(1)}%</td>
+            <td><span class="tag ${d.status === 'confirmed' ? 'ok' : d.status === 'pending_confirmation' ? 'warn' : 'err'}">${esc(d.status)}</span></td>
+            <td>${esc(d.safety.status)}</td><td>${esc(d.confirm.status)}</td>
+            <td><button onclick="app.decisionDetail('${d.decision_id}')">查看</button></td></tr>`).join('') || '<tr><td colspan="6" class="empty">还没有结论，先新建一条</td></tr>'}</tbody></table>`
+          : '<div class="empty">当前身份没有 triage:advise，切换为资产经理试试。</div>'}
+      </div>`;
+  },
+  async triageCreate() {
+    const body = {
+      unit_code: document.getElementById('tUnit').value.trim() || 'U-03',
+      actual_kwh: Number(document.getElementById('tActual').value),
+      theoretical_kwh: Number(document.getElementById('tTheo').value) || 1000,
+      irradiance: Number(document.getElementById('tIrr').value) || 780,
+      alarms: [],
+      days_since_cleaning: Number(document.getElementById('tDays').value) || null,
+      shading_logged: document.getElementById('tShade').checked,
+      data_quality_ok: !document.getElementById('tBadData').checked,
+    };
+    if (!body.actual_kwh) { toast('填一下实测发电量', true); return; }
+    try { const d = await api('/triage/decisions', { method: 'POST', body }); toast('已落库：' + d.decision_id); app.decisionDetail(d.decision_id); }
+    catch (e) { toast(e.message, true); }
+  },
+  async decisionDetail(id) {
+    const d = await api('/triage/decisions/' + id);
+    const cands = d.candidates.map(c => `<tr><td>${c.rank}</td><td><b>${esc(c.type)}</b><div class="muted">${esc(c.reason)}</div></td>
+      <td>${c.confidence == null ? '<span class="tag err">证据不足</span>' : c.confidence.toFixed(2)}</td>
+      <td class="muted">${esc((c.evidence_ids || []).join(', ') || '—')}<br>${esc((c.missing || []).join('、'))}</td></tr>`).join('');
+    modal(`<h3 style="margin:0 0 4px">结论 ${esc(d.decision_id)}</h3>
+      <div class="muted">${esc(d.unit_code)} · 偏差 ${(d.deviation_ratio*100).toFixed(1)}% · 阈值 ${esc(d.threshold_version)}</div>
+      <div class="row" style="margin:10px 0">
+        <span class="tag ${d.status === 'confirmed' ? 'ok' : d.status === 'pending_confirmation' ? 'warn' : 'err'}">${esc(d.status)}</span>
+        <span class="tag">安全 ${esc(d.safety.status)}</span><span class="tag">确认 ${esc(d.confirm.status)}</span>
+      </div>
+      <table><thead><tr><th>#</th><th>候选</th><th>置信度</th><th>证据 / 待补</th></tr></thead><tbody>${cands}</tbody></table>
+      <div class="row" style="margin-top:14px">
+        <button onclick="app.safety('${id}','pass')">安全通过</button>
+        <button class="danger" onclick="app.safety('${id}','block')">安全驳回</button>
+        <button onclick="app.confirm('${id}','confirm')">人工确认</button>
+        <button class="danger" onclick="app.confirm('${id}','reject')">否决</button>
+        <button class="primary" onclick="app.exportDecision('${id}')">导出草稿</button>
+      </div>
+      <div class="muted" style="margin-top:8px">安全审查需安全专员；人工确认按首位候选匹配角色；导出需两者都通过。</div>`);
+  },
+  async safety(id, result) {
+    const note = prompt(result === 'pass' ? '审查意见（必填）：' : '驳回理由（必填）：');
+    if (!note) return;
+    try { const d = await api(`/triage/decisions/${id}/safety`, { method: 'POST', body: { result, note } }); toast('已记录：' + d.status); app.decisionDetail(id); }
+    catch (e) { toast(e.message, true); }
+  },
+  async confirm(id, action) {
+    const note = prompt(action === 'confirm' ? '确认意见（必填）：' : '否决理由（必填）：');
+    if (!note) return;
+    try { const d = await api(`/triage/decisions/${id}/confirm`, { method: 'POST', body: { action, note } }); toast('已记录：' + d.status); app.decisionDetail(id); }
+    catch (e) { toast(e.message, true); }
+  },
+  async exportDecision(id) {
+    try {
+      const d = await api(`/triage/decisions/${id}/export`, { method: 'POST', body: {} });
+      modal(`<h3 style="margin:0 0 8px">只读建议草稿</h3>
+        <div class="row"><button onclick="navigator.clipboard.writeText(document.getElementById('mdOut').textContent);toast('已复制')">复制</button>
+        <button onclick="app.download('${esc(d.filename)}')">下载 .md</button></div>
+        <pre id="mdOut">${esc(d.content)}</pre>
+        <button onclick="closeModal()">关闭</button>`);
+    } catch (e) { toast(e.message, true); }
+  },
+  download(name) {
+    const text = document.getElementById('mdOut').textContent;
+    const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    URL.revokeObjectURL(a.href);
+  },
+  openGraph() {
+    window.open('/wiki/view?api_key=' + encodeURIComponent(state.key), '_blank');
+  },
+};
+
+app.boot();
+</script>
+</body>
+</html>

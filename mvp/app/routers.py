@@ -674,6 +674,17 @@ def export_decision(
     return ok(data)
 
 
+@router.get("/console", response_class=HTMLResponse, include_in_schema=False)
+def console_page() -> HTMLResponse:
+    """单文件控制台：概览 / 知识库 / 资产巡检 / 分流结论。
+
+    为什么不做前端工程：约束里只允许 FastAPI 返回单文件 HTML，
+    所有交互用原生 fetch + 原生 DOM，免构建、免依赖。
+    """
+    path = Path(__file__).resolve().parents[0] / "static" / "console.html"
+    return HTMLResponse(path.read_text(encoding="utf-8"))
+
+
 @router.get("/", response_class=HTMLResponse, include_in_schema=False)
 def home() -> HTMLResponse:
     """根路径入口页：裸域名直接打开时给人一个能点的页面，而不是 404。
@@ -703,6 +714,10 @@ code{background:#eef1ea;padding:1px 5px;border-radius:4px;font-size:12px}
 <h1>晨曦光伏 · 知识增强分流 MVP</h1>
 <div class="sub">只读核对 · 证据可追溯 · 人工交接（合成数据，不接生产系统）</div>
 
+<a class="card" href="/console">
+  <div class="t">进入控制台<span class="tag">推荐</span></div>
+  <div class="d">概览 / 知识库 / 资产巡检 / 分流结论，可切换演示身份</div>
+</a>
 <a class="card" href="/docs">
   <div class="t">接口文档<span class="tag">Swagger</span></div>
   <div class="d">所有接口可直接在页面上试调用</div>

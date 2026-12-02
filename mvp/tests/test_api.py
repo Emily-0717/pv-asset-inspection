@@ -196,6 +196,14 @@ def test_platform_admin_can_list_all_tenants(client: TestClient) -> None:
     assert denied.status_code == 403
 
 
+def test_console_page(client: TestClient) -> None:
+    """单文件控制台可访问，且不依赖登录（页内自行切 Key）。"""
+    res = client.get("/console")
+    assert res.status_code == 200
+    assert "分流控制台" in res.text
+    assert "/triage/decisions" in res.text
+
+
 def test_audit_written(client: TestClient) -> None:
     """关键动作必须落审计，且 before/after 可还原。"""
     res = client.get("/audit", headers=H(K_ADMIN), params={"limit": 50})

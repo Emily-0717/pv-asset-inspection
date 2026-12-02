@@ -56,6 +56,8 @@ python scripts\bootstrap.py        # 建表 + 灌合成样例
 python run.py                      # http://127.0.0.1:8010
 ```
 
+打开控制台：`http://127.0.0.1:8010/console`（概览 / 知识库 / 资产巡检 / 分流结论，右上角可切换演示身份）。
+
 自检：
 
 ```powershell
