@@ -4,7 +4,7 @@
 用法（在 solar_mvp/ 下）：
     python scripts/verify.py
 预期（全部通过时最后一行）：
-    ALL CHECKS PASSED (9/9)
+    ALL CHECKS PASSED (13/13)
 """
 from __future__ import annotations
 
@@ -112,6 +112,56 @@ def main() -> int:
 
         graph = client.get("/wiki/graph", headers=h_asset).json()
         check("知识图谱", graph["data"]["stats"]["nodes"] >= 5, f"nodes={graph['data']['stats']['nodes']}")
+
+        asset = client.post(
+            "/assets", headers=h_engineer,
+            json={"kind": "unit", "label": "验收单元", "unit_code": "U-99"},
+        ).json()
+        check("资产台账", bool(asset["data"]["asset_id"]), f"asset={asset['data']['asset_id']}")
+
+        insp = client.post(
+            "/inspections", headers={"X-API-Key": "sk_inspector_demo"},
+            json={"asset_id": asset["data"]["asset_id"], "scheduled_at": "2026-12-08T09:00",
+                  "items": ["组件外观", "接线盒"]},
+        ).json()
+        submitted = client.post(
+            f"/inspections/{insp['data']['inspection_id']}/submit",
+            headers={"X-API-Key": "sk_inspector_demo"},
+            json={"results": [{"name": "组件外观", "result": "issue", "severity": "high",
+                               "note": "玻璃破裂"}, {"name": "接线盒", "result": "ok"}]},
+        ).json()
+        check("巡检转缺陷", len(submitted["data"]["defects"]) == 1,
+              f"defects={len(submitted['data']['defects'])}")
+
+        decision = client.post(
+            "/triage/decisions", headers=h_asset,
+            json={"unit_code": "U-03", "actual_kwh": 820, "theoretical_kwh": 1000,
+                  "irradiance": 780, "alarms": [], "days_since_cleaning": 45},
+        ).json()
+        decision_id = decision["data"]["decision_id"]
+        early_export = client.post(
+            f"/triage/decisions/{decision_id}/export", headers=h_asset, json={}
+        )
+        check("双卡点：未过不许导出", early_export.status_code == 409, "409 CONFLICT")
+
+        client.post(
+            f"/triage/decisions/{decision_id}/safety",
+            headers={"X-API-Key": "sk_safety_demo"},
+            json={"result": "pass", "note": "无登高与带电作业"},
+        )
+        confirmed = client.post(
+            f"/triage/decisions/{decision_id}/confirm",
+            headers={"X-API-Key": "sk_clean_demo"},
+            json={"action": "confirm", "note": "清洗排期前先核实现场"},
+        ).json()
+        exported = client.post(
+            f"/triage/decisions/{decision_id}/export", headers=h_asset, json={}
+        ).json()
+        check(
+            "双卡点：确认后可导出",
+            confirmed["data"]["status"] == "confirmed" and "SYNTHETIC" in exported["data"]["content"],
+            "confirmed + watermark",
+        )
 
         audit = client.get("/audit", headers={"X-API-Key": "sk_admin_demo"}).json()
         check("审计留痕", len(audit["data"]["items"]) >= 1, f"records={len(audit['data']['items'])}")

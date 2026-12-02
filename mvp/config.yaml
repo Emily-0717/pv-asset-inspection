@@ -32,3 +32,11 @@ rag:
 harness:
   max_steps: 4
   tool_timeout_seconds: 8
+
+thresholds:
+  version: "2026.11-v1"     # 随决策落库并回显，改阈值必须改版本号
+  deviation_warn: 0.12
+  deviation_alert: 0.20
+  confidence_floor: 0.60
+  review_sample_ratio: 0.20
+  min_other_deviation: 0.03

@@ -93,3 +93,94 @@ class TenantIn(BaseModel):
 
     name: str = Field(min_length=2, max_length=60)
     plan: Literal["trial", "standard", "enterprise"] = "trial"
+
+
+class AssetIn(BaseModel):
+    """资产台账节点；parent_id 为空表示站点根节点。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["site", "unit", "string", "inverter"]
+    label: str = Field(min_length=1, max_length=60)
+    parent_id: str | None = None
+    unit_code: str | None = Field(default=None, max_length=40)
+    capacity_kw: float | None = Field(default=None, ge=0)
+
+
+class InspectionIn(BaseModel):
+    """创建巡检任务（计划态）。items 只放检查项名称，结果在提交时填。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    asset_id: str
+    scheduled_at: str = Field(min_length=4, max_length=40)
+    items: list[str] = Field(min_length=1, max_length=30)
+
+
+class ItemResult(BaseModel):
+    """单个检查项结果；result=issue 时会自动生成缺陷。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=60)
+    result: Literal["ok", "issue"] = "ok"
+    severity: Literal["low", "medium", "high"] = "medium"
+    note: str = Field(default="", max_length=300)
+
+
+class InspectionSubmitIn(BaseModel):
+    """提交巡检结果；提交后任务不可再改，缺陷进入 open。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    results: list[ItemResult] = Field(min_length=1, max_length=30)
+
+
+class DefectCloseIn(BaseModel):
+    """消缺；必须写说明，证据编号可选但建议填。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = Field(min_length=2, max_length=300)
+    evidence_id: str | None = Field(default=None, max_length=60)
+
+
+class DecisionIn(BaseModel):
+    """落库版分流请求；与 /triage/advise 同参，区别是会产生待确认结论。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    unit_code: str = Field(min_length=1, max_length=40)
+    actual_kwh: float = Field(ge=0)
+    theoretical_kwh: float = Field(gt=0)
+    irradiance: float = Field(default=700, ge=0)
+    alarms: list[str] = Field(default_factory=list)
+    days_since_cleaning: int | None = Field(default=None, ge=0)
+    shading_logged: bool = False
+    data_quality_ok: bool = True
+
+
+class SafetyIn(BaseModel):
+    """安全审查结论；block 时结论只能停在"仅供人工参考"。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    result: Literal["pass", "block"]
+    note: str = Field(min_length=2, max_length=300)
+
+
+class ConfirmIn(BaseModel):
+    """人工确认；reject 会终止该结论，不允许再次确认。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["confirm", "reject"]
+    note: str = Field(min_length=2, max_length=300)
+
+
+class ExportIn(BaseModel):
+    """导出只读建议草稿；格式目前只支持 markdown。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    format: Literal["md"] = "md"
