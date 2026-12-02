@@ -15,7 +15,7 @@ from .config import Settings, load_settings
 from .db import init_schema, new_id
 from .errors import AppError, ErrorCode
 from .logging_conf import setup_logging
-from .response import fail
+from .response import UTF8JSONResponse, fail
 from .routers import router
 from .services.llm import ModelGateway
 
@@ -42,6 +42,8 @@ def create_app(settings: Settings | None = None, config_path: str | None = None)
         version="0.1.0",
         description="只读核对 · 证据可追溯 · 人工交接（合成数据）",
         lifespan=lifespan,
+        # 默认响应显式带 charset=utf-8，兼容 Windows PowerShell 5.1 的解码行为
+        default_response_class=UTF8JSONResponse,
     )
     app.state.settings = settings
     app.state.gateway = ModelGateway(settings)
