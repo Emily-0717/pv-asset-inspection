@@ -136,9 +136,14 @@ class Settings(BaseModel):
 
 
 def _expand(value: Any) -> Any:
-    """递归展开 ${VAR}；未设置的变量保留占位符，交给后续校验暴露。"""
+    """递归展开 ${VAR}；未设置的变量展开为空串。
+
+    为什么是空串而不是保留占位符：config.yaml 里用 ${SOLAR_MODEL_*} 时，
+    未配置的环境变量应当表示"该能力关闭"，若保留 "${...}" 字符串，
+    chat_enabled 会把占位符误判成已配置，线上就会出现假启用。
+    """
     if isinstance(value, str):
-        return _ENV_PATTERN.sub(lambda m: os.environ.get(m.group(1), m.group(0)), value)
+        return _ENV_PATTERN.sub(lambda m: os.environ.get(m.group(1), ""), value)
     if isinstance(value, dict):
         return {k: _expand(v) for k, v in value.items()}
     if isinstance(value, list):

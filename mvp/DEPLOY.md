@@ -11,8 +11,23 @@
 |---|---|---|
 | 监听地址与端口读环境变量 | `run.py` | 云平台注入 `PORT=8080`、`HOST=0.0.0.0` 即可，不再固定 `127.0.0.1:8010` |
 | 空库自动灌演示数据 | `run.py` | `app.env=dev` 且 `users` 表为空时自动跑 `scripts/bootstrap.py`（幂等，不覆盖已有）；`SOLAR_DEMO_SEED=1` 可强制灌 |
+| 模型配置走环境变量 | `config.yaml` | `${SOLAR_MODEL_BASE_URL}` 等，未填即关闭模型，不影响启动 |
 | 容器镜像 | `Dockerfile` | `python:3.12-slim` + 依赖层缓存 + `HEALTHCHECK /health` |
 | 一键蓝图 | `render.yaml` | Render 选 Blueprint 直接出服务 |
+
+### 环境变量一览
+
+| 变量 | 必填 | 作用 |
+|---|---|---|
+| `SOLAR_DEMO_SEED` | 否 | 设 `1` 强制灌演示数据（空库 + dev 本来也会自动灌） |
+| `PORT` / `HOST` | 否 | 云平台通常自动注入；代码默认 8080 / 0.0.0.0（容器内） |
+| `SOLAR_MVP_CONFIG` | 否 | 配置文件路径，镜像内默认 `/app/config.yaml` |
+| `SOLAR_MODEL_BASE_URL` | 否 | OpenAI 兼容地址，如 `https://api.deepseek.com/v1` |
+| `SOLAR_MODEL_API_KEY` | 否 | 模型 Key，**只在平台后台填，不要写进仓库** |
+| `SOLAR_MODEL_NAME` | 否 | 模型名，如 `deepseek-chat` |
+| `SOLAR_EMBED_MODEL` | 否 | 向量模型；留空则只做 FTS 检索 |
+
+四项模型变量全空时，`/health` 返回 `model_enabled:false`，问答自动降级为知识库摘录——服务仍然可用。
 
 本地验证过的启动方式（与线上一致）：
 

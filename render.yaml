@@ -12,3 +12,12 @@ services:
     envVars:
       - key: SOLAR_DEMO_SEED
         value: "1"
+      # 以下四项不填也能跑（模型关闭，问答走检索摘录）；填了即启用大模型
+      - key: SOLAR_MODEL_BASE_URL
+        sync: false
+      - key: SOLAR_MODEL_API_KEY
+        sync: false
+      - key: SOLAR_MODEL_NAME
+        sync: false
+      - key: SOLAR_EMBED_MODEL
+        sync: false

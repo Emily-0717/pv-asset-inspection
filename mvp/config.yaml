@@ -14,10 +14,11 @@ storage:
   sql_dir: ./app/sql
 
 model:
-  base_url: ""              # 例：https://api.deepseek.com/v1
-  api_key: ""               # 建议用 ${SOLAR_MODEL_API_KEY} 从环境变量注入
-  model: ""                 # 例：deepseek-chat
-  embedding_model: ""       # 留空则只做 FTS，不走向量
+  # 环境变量注入；不设置则为空 => 模型关闭，问答走检索摘录，服务仍可用
+  base_url: ${SOLAR_MODEL_BASE_URL}
+  api_key: ${SOLAR_MODEL_API_KEY}
+  model: ${SOLAR_MODEL_NAME}
+  embedding_model: ${SOLAR_EMBED_MODEL}
   timeout_seconds: 20
   max_retries: 1
   temperature: 0.0
