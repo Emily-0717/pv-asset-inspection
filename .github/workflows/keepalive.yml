@@ -1,0 +1,46 @@
+name: keepalive
+
+# 免费实例 15 分钟无请求会休眠，冷启动 30–60 秒；
+# 评审/演示期间被访问时正好在休眠，就会表现为 000 不可达。
+# 每 10 分钟打一次 /health，把实例焐热（Render 免费额度 750 小时/月，够用）。
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Resolve target URL
+        id: target
+        run: |
+          URL="${{ vars.RENDER_URL }}"
+          if [ -z "$URL" ]; then URL="https://solar-triage-mvp.onrender.com"; fi
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "target=$URL"
+
+      - name: Warm up and verify /health
+        run: |
+          URL="${{ steps.target.outputs.url }}"
+          for i in $(seq 1 12); do
+            CODE=$(curl -s -o /tmp/health.json -w "%{http_code}" --max-time 20 "$URL/health" || true)
+            echo "attempt $i -> HTTP $CODE"
+            if [ "$CODE" = "200" ] && grep -q '"ok":true' /tmp/health.json; then
+              cat /tmp/health.json
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "health check failed; last body:"
+          cat /tmp/health.json || true
+          exit 1
+
+      - name: Probe console page
+        run: |
+          URL="${{ steps.target.outputs.url }}"
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$URL/console" || true)
+          echo "console HTTP $CODE"
+          test "$CODE" = "200"

@@ -59,6 +59,60 @@ https://<你的服务名>.onrender.com/wiki/view?api_key=sk_viewer_demo   → �
 - 15 分钟无请求会休眠，冷启动约 30–60 秒；
 - 磁盘是临时的，重启后数据库重建并重新灌种子数据（演示数据本来就是合成+可重建）。
 
+> 这两个限制会直接表现为「打开是 000 / 一直转圈」。仓库已带 `.github/workflows/keepalive.yml`：
+> 每 10 分钟打一次 `/health`，把实例焐热。启用方式：仓库 **Settings → Variables → Actions**
+> 新建 `RENDER_URL`（值如 `https://solar-triage-mvp.onrender.com`），再手动跑一次 workflow。
+
+### 上线后自检（推荐）
+
+```powershell
+cd mvp
+python scripts\check_deploy.py https://<你的服务名>.onrender.com
+```
+
+预期输出（全部通过）：
+
+```text
+PASS  冷启动就绪  health 200
+PASS  health 字段  env=dev model=False ver=2026.11-v1
+PASS  控制台页面  HTTP 200
+PASS  Swagger 文档  HTTP 200
+PASS  知识图谱页  HTTP 200
+PASS  演示数据  assets=7
+PASS  检索可用  hits=2
+
+ALL CHECKS PASSED (7/7)
+```
+
+### 000 / 打不开的排查顺序
+
+| 现象 | 先看哪里 | 处理 |
+|---|---|---|
+| 浏览器 000、curl 超时 | Render → 服务 → **Events** 是否有 build failed | 看 Logs 里的构建错误，多半是 Dockerfile 路径或依赖安装失败 |
+| Events 显示 Live，但首次打开慢 | 免费实例休眠 | 等 30–60 秒；或启用上面的 keepalive workflow |
+| 构建成功但健康检查失败 | **Logs** 里有没有 `Uvicorn running on http://0.0.0.0:8080` | 端口必须是 `0.0.0.0` 且等于平台注入的 `PORT`；本仓库代码已处理 |
+| 页面 200 但接口 401 | 请求头缺 `X-API-Key` | 用演示 Key：`sk_viewer_demo` |
+| Blueprint 一直不创建服务 | 根目录 `render.yaml` 是否被识别 | 改用 **New → Web Service** 手动选 Docker，Root Directory `mvp` |
+
+如果 Docker 构建反复失败，可把蓝图换成 Python 运行时（免镜像构建）：
+
+```yaml
+services:
+  - type: web
+    name: solar-triage-mvp
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r mvp/requirements.txt
+    startCommand: cd mvp && python run.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: SOLAR_DEMO_SEED
+        value: "1"
+```
+
 ## 2. 路线 B：Zeabur / Railway / Sealos（国内访问快）
 
 同样是 Docker 项目，配置项一致：

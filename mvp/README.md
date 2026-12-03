@@ -62,8 +62,11 @@ python run.py                      # http://127.0.0.1:8010
 
 ```powershell
 python scripts\verify.py           # 预期最后一行：ALL CHECKS PASSED (13/13)
-python -m pytest tests -q          # 预期：16 passed
+python -m pytest tests -q          # 预期：17 passed
 python scripts\evaluate.py         # 预期：Top-1 准确率 100%（24 条合成样本）
+
+# 线上部署后自检（7 项，含冷启动等待）
+python scripts\check_deploy.py https://<你的服务名>.onrender.com
 ```
 
 接入真实模型（可选）：把 `config.example.yaml` 里的 `${SOLAR_MODEL_*}` 配好环境变量后复制为 `config.yaml`；`embedding_model` 留空则只走 FTS。
