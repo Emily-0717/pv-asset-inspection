@@ -2,11 +2,11 @@ name: keepalive
 
 # 免费实例 15 分钟无请求会休眠，冷启动 30–60 秒；
 # 评审/演示期间被访问时正好在休眠，就会表现为 000 不可达。
-# 每 10 分钟打一次 /health，把实例焐热（Render 免费额度 750 小时/月，够用）。
+# 每 5 分钟打一次 /health，把实例焐热（公开仓库 Actions 分钟数不限）。
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 jobs:
