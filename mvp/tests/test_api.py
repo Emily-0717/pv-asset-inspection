@@ -275,6 +275,15 @@ def test_materials_ingested(client: TestClient) -> None:
     assert any("资料·" in t for t in titles), titles
 
 
+def test_agent_runs_recorded(client: TestClient) -> None:
+    """问答运行记录可用于证明"真的调用了模型/耗时多少"。"""
+    client.post("/agent/ask", headers=H(K_VIEWER), json={"question": "积灰怎么排查"})
+    res = client.get("/agent/runs", headers=H(K_VIEWER))
+    assert res.status_code == 200
+    items = res.json()["data"]["items"]
+    assert items and "latency_ms" in items[0] and "degraded" in items[0]
+
+
 def test_audit_written(client: TestClient) -> None:
     """关键动作必须落审计，且 before/after 可还原。"""
     res = client.get("/audit", headers=H(K_ADMIN), params={"limit": 50})

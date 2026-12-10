@@ -222,6 +222,10 @@ class Harness:
             {"chunk_id": h.chunk_id, "doc_id": h.doc_id, "title": h.title, "score": round(h.score, 6)}
             for h in sorted(collected.values(), key=lambda x: x.score, reverse=True)[:8]
         ]
+        # 没有任何检索依据时明确拒答，避免模型凭先验编造（测试要求里的"资料里没有要说不知道"）
+        if not citations:
+            status = "insufficient_evidence"
+            answer = "知识库中没有检索到足够依据，无法给出可靠回答。请补充资料，或换一种问法。"
         wiki_links = [{"node_id": n["node_id"], "label": n["label"]} for n in wiki_hits.values()][:6]
         latency_ms = int((time.perf_counter() - started) * 1000)
 

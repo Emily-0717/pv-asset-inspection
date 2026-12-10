@@ -84,6 +84,24 @@
 const TOKEN_KEY = "solar_token";
 const state = { token: localStorage.getItem(TOKEN_KEY) || "", me: null, tab: "overview", chat: [] };
 
+// 深链接：?token=... 与 #tab，用于演示/截图/分享；token 用完即从地址栏移除
+(function applyDeepLink() {
+  const params = new URLSearchParams(location.search);
+  const urlToken = params.get("token");
+  if (urlToken) {
+    state.token = urlToken;
+    localStorage.setItem(TOKEN_KEY, urlToken);
+    params.delete("token");
+    const qs = params.toString();
+    history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
+  }
+  const hash = location.hash.replace("#", "");
+  if (hash) state.tab = hash;
+  // ?ask=问题 可自动发问，方便演示与截图留证
+  const ask = params.get("ask");
+  if (ask) state.pendingAsk = ask;
+})();
+
 const ROLE_LABEL = {
   platform_admin: "平台管理员", tenant_admin: "租户管理员", asset_manager: "资产经理",
   safety_officer: "安全专员", cleaning_dispatcher: "清洗调度员",
@@ -272,6 +290,12 @@ const app = {
       </div>`;
     app.renderChat();
     document.getElementById("q").addEventListener("keydown", e => { if (e.key === "Enter") app.ask(); });
+    if (state.pendingAsk) {
+      const q = state.pendingAsk;
+      state.pendingAsk = null;
+      document.getElementById("q").value = q;
+      app.ask();
+    }
   },
   renderChat() {
     const box = document.getElementById("chat");

@@ -4,6 +4,17 @@
 
 > 原创合成案例（energy-solar-01~04），不代表真实授权、业务执行或客户验收；不预设根因、不承诺发电增益或收益。
 
+## 0. 项目速览（六件套）
+
+| 项 | 内容 |
+|---|---|
+| 项目简介 | 面向「晴天发电偏低」的只读分流与排查辅助：偏差检测 → 候选原因 → 证据 → 安全审查 → 人工确认 → 只读草稿；带岗位登录、知识问答、资产巡检 |
+| 运行步骤 | `pip install -r requirements.txt` → `python scripts\bootstrap.py` → `python run.py`（或 `.\start.ps1`），打开 `http://127.0.0.1:8010/login` |
+| 依赖清单 | 见 `requirements.txt`：Python 3.12+、FastAPI、Uvicorn、Pydantic v2、httpx、PyYAML、pytest；无数据库/消息队列/前端构建依赖 |
+| 部署地址 | https://solar-triage-mvp.onrender.com/login （Render 免费实例，15 分钟无访问会休眠，首次打开等 30–60 秒） |
+| 测试方法 | `pytest`（23 用例）、`scripts\verify.py`（13 项自检）、`scripts\evaluate.py`（24 条评测）、`scripts\check_deploy.py`（线上 10 项） |
+| 已知局限 | ① 免费实例休眠 + 临时磁盘，重启重建演示数据；② 演示口令公开，仅合成数据；③ 本地 4B 模型单次约 20–60 秒；④ 向量检索默认关闭（需 embedding 模型）；⑤ SQLite 单进程，多人并发写会锁 |
+
 ## 1. 六块能力
 
 | 模块 | 实现 | 关键约束 |

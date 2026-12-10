@@ -398,6 +398,38 @@ async def agent_ask(
     return ok(result)
 
 
+@router.get("/agent/runs")
+def agent_runs(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    principal: Principal = Depends(require(CAP_AGENT_ASK)),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> dict[str, Any]:
+    """最近的问答运行记录：模型名、耗时、是否降级、引用数。
+
+    为什么要这个接口：测试要求"证明真的调用了模型"，光有回答不算，
+    需要能拿出调用时间、模型名与耗时作为证据。
+    """
+    rows = conn.execute(
+        """SELECT run_id, question, status, model, degraded, latency_ms, citations, created_at
+           FROM agent_runs WHERE tenant_id=? ORDER BY created_at DESC LIMIT ?""",
+        (principal.tenant_id, limit),
+    ).fetchall()
+    items = []
+    for r in rows:
+        try:
+            cites = json.loads(r["citations"]) or []
+        except json.JSONDecodeError:
+            cites = []
+        items.append({
+            "run_id": r["run_id"], "question": r["question"], "status": r["status"],
+            "model": r["model"], "degraded": bool(r["degraded"]),
+            "latency_ms": r["latency_ms"], "citations": len(cites),
+            "created_at": r["created_at"],
+        })
+    return ok({"items": items, "count": len(items)})
+
+
 @router.post("/triage/advise")
 def triage_advise(
     payload: TriageIn,
