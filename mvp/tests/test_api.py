@@ -204,6 +204,42 @@ def test_console_page(client: TestClient) -> None:
     assert "/triage/decisions" in res.text
 
 
+def test_model_status(client: TestClient) -> None:
+    """模型状态接口要能区分"没配"与"配了连不上"。"""
+    res = client.get("/model/status", headers=H(K_VIEWER))
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["enabled"] is False
+    assert data["reachable"] is False
+
+
+def test_harness_parse_tolerates_wrapped_json() -> None:
+    """本地小模型常在 JSON 前后加解释，解析要能截取。"""
+    from app.config import Settings
+    from app.services.harness import Harness
+
+    harness = Harness(Settings(), None)  # 解析不依赖网关
+    wrapped = '先说明一下：\n{"action":"final","answer":"先查清洗记录"}\n以上。'
+    assert harness._parse(wrapped)["answer"] == "先查清洗记录"
+
+    fenced = '```json\n{"action":"tool","tool":"search_knowledge","args":{"query":"积灰"}}\n```'
+    assert harness._parse(fenced)["tool"] == "search_knowledge"
+
+
+def test_harness_parse_rejects_non_json() -> None:
+    """完全不合规的输出必须报错，不能猜一个结论。"""
+    import pytest as _pytest
+
+    from app.config import Settings
+    from app.errors import AppError
+    from app.services.harness import Harness
+
+    harness = Harness(Settings(), None)
+    with _pytest.raises(AppError) as exc:
+        harness._parse("我觉得应该是积灰，建议清洗")
+    assert exc.value.code == "MODEL_INVALID_OUTPUT"
+
+
 def test_audit_written(client: TestClient) -> None:
     """关键动作必须落审计，且 before/after 可还原。"""
     res = client.get("/audit", headers=H(K_ADMIN), params={"limit": 50})

@@ -43,16 +43,37 @@ class Harness:
         self.gateway = gateway
 
     def _parse(self, raw: str) -> dict[str, Any]:
-        """解析模型输出的 JSON；容忍 ```json 包裹，其它情况一律判不合规。"""
+        """解析模型输出；对本地小模型宽容：去 think 块、去代码围栏、截取首个 JSON。
+
+        失败行为：仍拿不到合法 JSON 或动作字段时抛 MODEL_INVALID_OUTPUT（转人工）。
+        """
         text = raw.strip()
+        # Qwen3 等模型会把思考过程放在  thinking...<｜end▁of▁thinking｜> 里，先剥掉
+        text = re.sub(r"<think[^>]*>.*?</think\s*>", "", text, flags=re.S | re.I).strip()
         if text.startswith("```"):
-            text = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", text, flags=re.S)
+            text = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", text, flags=re.S).strip()
+
+        data = None
         try:
             data = json.loads(text)
-        except json.JSONDecodeError as exc:
-            raise AppError(ErrorCode.MODEL_INVALID_OUTPUT, 502, "模型未按 JSON 协议返回") from exc
+        except json.JSONDecodeError:
+            # 小模型常在 JSON 前后加一句话；截取第一个平衡的 {...}
+            start = text.find("{")
+            if start >= 0:
+                depth = 0
+                for idx in range(start, len(text)):
+                    if text[idx] == "{":
+                        depth += 1
+                    elif text[idx] == "}":
+                        depth -= 1
+                        if depth == 0:
+                            try:
+                                data = json.loads(text[start : idx + 1])
+                            except json.JSONDecodeError:
+                                data = None
+                            break
         if not isinstance(data, dict) or data.get("action") not in ("tool", "final"):
-            raise AppError(ErrorCode.MODEL_INVALID_OUTPUT, 502, "模型动作字段不合法")
+            raise AppError(ErrorCode.MODEL_INVALID_OUTPUT, 502, "模型未按 JSON 协议返回")
         if data["action"] == "final" and not str(data.get("answer", "")).strip():
             raise AppError(ErrorCode.MODEL_INVALID_OUTPUT, 502, "模型最终回答为空")
         return data
@@ -154,7 +175,11 @@ class Harness:
             )
         else:
             messages = [
-                {"role": "system", "content": self.SYSTEM},
+                {
+                    "role": "system",
+                    # 本地思考型模型（Qwen3）加 /no_think 可显著降低时延
+                    "content": self.SYSTEM + (" /no_think" if self.settings.model.disable_thinking else ""),
+                },
                 {"role": "user", "content": question},
             ]
             answer = ""

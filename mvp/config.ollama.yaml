@@ -1,0 +1,51 @@
+# Ollama 本地模型配置（复制为 config.yaml 或直接指定）
+# 用法：
+#   $env:SOLAR_MVP_CONFIG='config.ollama.yaml'; python run.py
+# 前置：
+#   ollama serve            # 默认监听 127.0.0.1:11434
+#   ollama pull qwen3:4b    # 或 qwen2.5:3b / llama3.2:3b
+app:
+  env: dev
+  synthetic_only: true
+  timezone: Asia/Shanghai
+  audit_retention_days: 180
+
+server:
+  host: 127.0.0.1
+  port: 8011
+
+storage:
+  db_path: ./data/mvp-ollama.db
+  sql_dir: ./app/sql
+
+model:
+  # Ollama 的 OpenAI 兼容端点固定带 /v1
+  base_url: http://127.0.0.1:11434/v1
+  # Ollama 不校验 Key，但代码要求非空才视为启用
+  api_key: ollama
+  model: qwen3:4b
+  # 需要向量检索时先 `ollama pull nomic-embed-text`，再填下面这行
+  embedding_model: ""
+  timeout_seconds: 180      # 本地小模型首次推理可能 20–60 秒
+  max_retries: 0            # 本地调用重试只会让等待翻倍
+  temperature: 0.0
+  disable_thinking: true    # Qwen3 关思考链，实测 55s -> 19s
+
+rag:
+  chunk_size: 380
+  chunk_overlap: 60
+  top_k: 5
+  mode: hybrid
+  max_scan: 500
+
+harness:
+  max_steps: 2              # 本地模型慢，少走一步；不够会返回"未在预算内给出结论"
+  tool_timeout_seconds: 15
+
+thresholds:
+  version: "2026.11-v1"
+  deviation_warn: 0.12
+  deviation_alert: 0.20
+  confidence_floor: 0.60
+  review_sample_ratio: 0.20
+  min_other_deviation: 0.03

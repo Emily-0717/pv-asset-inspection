@@ -8,6 +8,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
 
@@ -115,6 +116,46 @@ def health(request: Request) -> dict[str, Any]:
             "timezone": s.app.timezone,
         }
     )
+
+
+@router.get("/model/status")
+async def model_status(
+    request: Request,
+    principal: Principal = Depends(require(CAP_AGENT_ASK)),
+) -> dict[str, Any]:
+    """探测模型服务是否可达（Ollama / OpenAI 兼容都一样）。
+
+    为什么单独一个接口：/health 只看配置，不看连通性；本地 Ollama 没启动时，
+    只有真正发一次 /models 才知道是"没配"还是"配了但服务没起"。
+    """
+    cfg = _settings(request).model
+    info: dict[str, Any] = {
+        "enabled": cfg.chat_enabled,
+        "base_url": cfg.base_url,
+        "model": cfg.model,
+        "embedding_model": cfg.embedding_model,
+        "reachable": False,
+        "models": [],
+        "hint": "",
+    }
+    if not cfg.base_url:
+        info["hint"] = "未配置 base_url；参考 mvp/config.ollama.yaml"
+        return ok(info)
+    try:
+        async with httpx.AsyncClient(timeout=4) as client:
+            resp = await client.get(
+                cfg.base_url.rstrip("/") + "/models",
+                headers={"Authorization": f"Bearer {cfg.api_key}"},
+            )
+        if resp.status_code == 200:
+            info["reachable"] = True
+            info["models"] = [m.get("id") for m in resp.json().get("data", [])][:20]
+        else:
+            info["hint"] = f"模型服务返回 {resp.status_code}"
+    except httpx.HTTPError as exc:
+        # 连不上不算服务故障，只作为状态返回，避免把整个 /health 拖红
+        info["hint"] = f"无法连接模型服务: {type(exc).__name__}"
+    return ok(info)
 
 
 @router.get("/auth/me")

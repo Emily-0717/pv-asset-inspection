@@ -58,6 +58,16 @@ python run.py                      # http://127.0.0.1:8010
 
 打开控制台：`http://127.0.0.1:8010/console`（概览 / 知识库 / 资产巡检 / 分流结论，右上角可切换演示身份）。
 
+接入本地 Ollama（数据不出域）：
+
+```powershell
+ollama serve && ollama pull qwen3:4b
+$env:SOLAR_MVP_CONFIG = 'config.ollama.yaml'
+python run.py            # http://127.0.0.1:8011
+```
+
+详见 [OLLAMA.md](OLLAMA.md)。
+
 自检：
 
 ```powershell
@@ -93,6 +103,7 @@ python scripts\check_deploy.py https://<你的服务名>.onrender.com
 | 方法 | 路径 | 权限 |
 |---|---|---|
 | GET | `/health` | 匿名 |
+| GET | `/model/status` | agent:ask（探测模型服务连通性） |
 | GET | `/auth/me` | 任意已登记角色 |
 | POST | `/knowledge/docs` | knowledge:write |
 | GET | `/knowledge/docs` | knowledge:read（可带 tenant，仅平台管理员） |

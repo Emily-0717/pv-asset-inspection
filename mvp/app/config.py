@@ -64,6 +64,8 @@ class ModelCfg(BaseModel):
     timeout_seconds: float = 20.0
     max_retries: int = 2
     temperature: float = 0.0
+    # Qwen3 等思考型模型可用 "/no_think" 关闭思考链，本地小模型能快 2–3 倍
+    disable_thinking: bool = False
 
     @property
     def chat_enabled(self) -> bool:
