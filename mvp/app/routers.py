@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import sqlite3
 from pathlib import Path
@@ -107,10 +108,13 @@ def _audit(
 def health(request: Request) -> dict[str, Any]:
     """存活与能力探针；不返回任何密钥或库路径。"""
     s = _settings(request)
+    # Render 会注入 RENDER_GIT_COMMIT；本地启动则显示 local，便于确认线上构建版本
+    commit = os.environ.get("RENDER_GIT_COMMIT", "local")[:7]
     return ok(
         {
             "status": "ok",
             "env": s.app.env,
+            "commit": commit,
             "synthetic_only": s.app.synthetic_only,
             "model_enabled": s.model.chat_enabled,
             "embedding_enabled": s.model.embedding_enabled,

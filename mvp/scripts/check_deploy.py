@@ -41,6 +41,20 @@ def http(url: str, key: str | None = None, timeout: int = 20) -> tuple[int, byte
         return 0, b""
 
 
+def post_json(url: str, payload: dict, timeout: int = 20) -> tuple[int, bytes]:
+    """POST JSON；用于登录接口。"""
+    data = json.dumps(payload).encode()
+    req = urllib.request.Request(url, data=data, method="POST",
+                                 headers={"Content-Type": "application/json", "User-Agent": "deploy-check"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, resp.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read()
+    except Exception:
+        return 0, b""
+
+
 def wait_ready(base: str, wait_seconds: int) -> bool:
     """冷启动等待：免费实例可能要 30–60 秒才醒。"""
     deadline = time.time() + wait_seconds
@@ -81,6 +95,17 @@ def main() -> int:
         health = {}
     check("health 字段", code == 200 and health.get("status") == "ok",
           f"env={health.get('env')} model={health.get('model_enabled')} ver={health.get('threshold_version')}")
+    check("构建版本", bool(health.get("commit")), f"commit={health.get('commit')}")
+
+    code, body = http(base + "/login")
+    check("登录页", code == 200 and "登录" in body.decode("utf-8", "ignore"), f"HTTP {code}")
+
+    code, body = post_json(base + "/auth/login", {"username": "asset", "password": "demo1234"})
+    try:
+        role = json.loads(body)["data"]["user"]["role"]
+    except Exception:
+        role = "-"
+    check("登录接口", code == 200 and role == "asset_manager", f"role={role}")
 
     code, body = http(base + "/console")
     check("控制台页面", code == 200 and "分流控制台" in body.decode("utf-8", "ignore"), f"HTTP {code}")
