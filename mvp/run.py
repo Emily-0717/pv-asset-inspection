@@ -36,17 +36,24 @@ def _seed_if_needed(settings) -> dict[str, int] | None:
     if not force:
         if settings.app.env != "dev":
             return None
+        empty = True
+        needs_upgrade = False
         try:
             from app.db import connect
 
             conn = connect(settings.storage.db_path)
             try:
                 empty = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+                if not empty:
+                    # 老库可能没有 username（登录功能上线前的数据），同样要跑一次升级
+                    needs_upgrade = (
+                        conn.execute("SELECT COUNT(*) FROM users WHERE username IS NULL").fetchone()[0] > 0
+                    )
             finally:
                 conn.close()
         except Exception:
             empty = True  # 表还没建（首次启动），交给 bootstrap 建表并灌
-        if not empty:
+        if not empty and not needs_upgrade:
             return None
 
     from scripts.bootstrap import bootstrap  # 延迟导入：不灌就不加载
