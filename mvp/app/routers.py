@@ -29,6 +29,7 @@ from .schemas import (
     ExportIn,
     InspectionIn,
     InspectionSubmitIn,
+    LoginIn,
     SafetyIn,
     TenantIn,
     TriageIn,
@@ -56,8 +57,10 @@ from .security import (
     Principal,
     get_principal,
     hash_key,
+    login as security_login,
     require,
     resolve_tenant,
+    revoke_session,
 )
 from .services.harness import Harness
 from .services.triage import advise
@@ -156,6 +159,44 @@ async def model_status(
         # 连不上不算服务故障，只作为状态返回，避免把整个 /health 拖红
         info["hint"] = f"无法连接模型服务: {type(exc).__name__}"
     return ok(info)
+
+
+@router.post("/auth/login")
+def auth_login(
+    payload: LoginIn,
+    request: Request,
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> dict[str, Any]:
+    """用户名口令登录，签发 12 小时会话令牌（时长来自 config 的 security.session_hours）。"""
+    data = security_login(
+        conn, payload.username, payload.password, _settings(request).security.session_hours
+    )
+    user = data["user"]
+    audit(
+        conn,
+        tenant_id=user["tenant_id"],
+        actor_id=user["user_id"],
+        actor_role=user["role"],
+        action="LOGIN",
+        object_type="session",
+        object_id=None,
+        request_id=_rid(request),
+    )
+    return ok(data)
+
+
+@router.post("/auth/logout")
+def auth_logout(
+    request: Request,
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> dict[str, Any]:
+    """登出：删除会话；API Key 调用不受影响。"""
+    auth = request.headers.get("Authorization", "")
+    if auth.lower().startswith("bearer "):
+        revoke_session(conn, auth[7:].strip())
+    _audit(conn, request, principal, "LOGOUT", "session", None)
+    return ok({"logged_out": True})
 
 
 @router.get("/auth/me")
@@ -715,6 +756,13 @@ def export_decision(
     return ok(data)
 
 
+@router.get("/login", response_class=HTMLResponse, include_in_schema=False)
+def login_page() -> HTMLResponse:
+    """登录页：纯静态单文件，表单提交到 /auth/login。"""
+    path = Path(__file__).resolve().parents[0] / "static" / "login.html"
+    return HTMLResponse(path.read_text(encoding="utf-8"))
+
+
 @router.get("/console", response_class=HTMLResponse, include_in_schema=False)
 def console_page() -> HTMLResponse:
     """单文件控制台：概览 / 知识库 / 资产巡检 / 分流结论。
@@ -755,9 +803,9 @@ code{background:#eef1ea;padding:1px 5px;border-radius:4px;font-size:12px}
 <h1>晨曦光伏 · 知识增强分流 MVP</h1>
 <div class="sub">只读核对 · 证据可追溯 · 人工交接（合成数据，不接生产系统）</div>
 
-<a class="card" href="/console">
-  <div class="t">进入控制台<span class="tag">推荐</span></div>
-  <div class="d">概览 / 知识库 / 资产巡检 / 分流结论，可切换演示身份</div>
+<a class="card" href="/login">
+  <div class="t">登录控制台<span class="tag">推荐</span></div>
+  <div class="d">按岗位登录，界面与功能各不相同（演示口令 demo1234）</div>
 </a>
 <a class="card" href="/docs">
   <div class="t">接口文档<span class="tag">Swagger</span></div>

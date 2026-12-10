@@ -13,6 +13,7 @@
 | 知识库 | RAG（`rag.py`，SQLite FTS5 + 可选向量）+ Wiki 图谱（`wiki.py`）+ LLM（`llm.py`） | 中文二元组分词；引用只认真实 chunk_id |
 | 资产巡检 | `assets.py` + `002_assets_decisions.sql`：站点/单元/组串/逆变器、巡检任务、缺陷闭环 | 提交巡检自动建缺陷；消缺必须写说明 |
 | 分流闭环 | `decisions.py`：结论落库、安全审查、人工确认、只读导出 | 双卡点独立；同一人不能双签；未 confirmed 禁止导出 |
+| 登录与角色 | `security.py` 会话令牌 + `login.html` / `console.html` | 角色不同则导航、待办、按钮不同；后端仍强制鉴权 |
 | 权限 | `security.py`：API Key + 角色能力表 + 租户隔离 | 默认拒绝；跨租户读/写均 403；提权路径被掐断 |
 
 ## 2. 目录
@@ -56,7 +57,21 @@ python scripts\bootstrap.py        # 建表 + 灌合成样例
 python run.py                      # http://127.0.0.1:8010
 ```
 
-打开控制台：`http://127.0.0.1:8010/console`（概览 / 知识库 / 资产巡检 / 分流结论，右上角可切换演示身份）。
+打开登录页：`http://127.0.0.1:8010/login`（演示口令统一 `demo1234`）。
+
+| 用户名 | 角色 | 登录后能看到什么 |
+|---|---|---|
+| `asset` | 资产经理 | 全站结论、确认/否决、导出草稿 |
+| `engineer` | 数据工程师 | 知识库维护、图谱、资产台账 |
+| `inspector` | 巡检员 | 巡检任务、缺陷消缺、现场知识 |
+| `clean` | 清洗调度 | 清洗类候选、排期建议 |
+| `safety` | 安全专员 | 安全审查队列、审计日志 |
+| `finance` | 财务经理 | 只读汇总，无业务写入 |
+| `admin` | 租户管理员 | 用户管理 + 全部业务 |
+| `platform` | 平台管理员 | 跨租户 |
+| `viewer` | 只读访客 | 知识、问答、图谱 |
+
+登录后导航只显示该角色有权限的页签；越权调用仍会被 403 拦下（前端隐藏 + 后端强制）。
 
 接入本地 Ollama（数据不出域）：
 
@@ -102,6 +117,9 @@ python scripts\check_deploy.py https://<你的服务名>.onrender.com
 
 | 方法 | 路径 | 权限 |
 |---|---|---|
+| POST | `/auth/login` | 匿名（用户名 + 口令） |
+| POST | `/auth/logout` | 登录态 |
+| GET | `/login` | 登录页（单文件 HTML） |
 | GET | `/health` | 匿名 |
 | GET | `/model/status` | agent:ask（探测模型服务连通性） |
 | GET | `/auth/me` | 任意已登记角色 |
@@ -147,6 +165,8 @@ Invoke-RestMethod http://127.0.0.1:8010/agent/ask -Method Post -Headers $h `
 - **阈值可配**：`config.yaml` 的 `thresholds` 决定偏差分档、置信度下限、复核比例，决策落库时带 `threshold_version`。
 - **审计**：入库、建图、分流、过卡点、导出、建人、改角色全部落 `audit`，含 `before/after` 与 `request_id`。
 - **合成隔离**：`synthetic_only=true` 时非 synthetic 文档写入返回 409。
+- **资料自动入库**：`app/materials/*.html`（2026-12 更新的 7 份资料）启动建库时自动解析进知识库，问答可直接引用。
+- **登录态**：`/auth/login` 签发 12 小时会话令牌，`Authorization: Bearer` 使用；`X-API-Key` 仍保留给脚本调用。
 
 ## 7. 已知边界
 

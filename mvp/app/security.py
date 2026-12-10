@@ -10,8 +10,11 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
+import secrets
 import sqlite3
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterable
 
 from fastapi import Depends, Request
@@ -62,11 +65,11 @@ ROLE_POLICY: dict[str, dict] = {
         "caps": {CAP_KNOWLEDGE_READ, CAP_WIKI_READ, CAP_AGENT_ASK, CAP_TRIAGE_ADVISE,
                  CAP_TRIAGE_CONFIRM, CAP_AUDIT_READ, CAP_ASSET_READ, CAP_DECISION_EXPORT},
     },
-    # 安全专员：独立卡点，可看审计、可驳回
+    # 安全专员：独立卡点，可看审计、可看结论队列、可驳回
     "safety_officer": {
         "tier": "L3",
-        "caps": {CAP_KNOWLEDGE_READ, CAP_WIKI_READ, CAP_AGENT_ASK, CAP_TRIAGE_CONFIRM,
-                 CAP_AUDIT_READ, CAP_ASSET_READ},
+        "caps": {CAP_KNOWLEDGE_READ, CAP_WIKI_READ, CAP_AGENT_ASK, CAP_TRIAGE_ADVISE,
+                 CAP_TRIAGE_CONFIRM, CAP_AUDIT_READ, CAP_ASSET_READ},
     },
     # 清洗调度员：能写知识、能确认清洗类结论，不能确认限功率（服务层再判）
     "cleaning_dispatcher": {
@@ -128,33 +131,63 @@ def _extract_key(request: Request) -> str | None:
     return request.query_params.get("api_key")
 
 
-def get_principal(
-    request: Request,
-    conn: sqlite3.Connection = Depends(get_conn),
-) -> Principal:
-    """解析并校验调用方身份。
+# ---------- 登录态 ----------
+_PBKDF2_ROUNDS = 120_000
 
-    失败行为：缺 Key 抛 401 AUTH_MISSING；Key 无效/停用/租户停用抛 401 AUTH_INVALID。
-    """
-    raw = _extract_key(request)
-    if not raw:
-        raise AppError(ErrorCode.AUTH_MISSING, 401, "缺少 X-API-Key")
 
-    row = conn.execute(
-        """SELECT u.user_id, u.tenant_id, u.name, u.role, u.status AS user_status,
-                  t.status AS tenant_status
-           FROM users u JOIN tenants t ON t.tenant_id = u.tenant_id
-           WHERE u.api_key_hash = ?""",
-        (hash_key(raw),),
-    ).fetchone()
-    # 未登记一律拒绝，不做"先放行后补权限"
-    if row is None or row["user_status"] != "active" or row["tenant_status"] != "active":
-        raise AppError(ErrorCode.AUTH_INVALID, 401, "API Key 无效或已停用")
+def hash_password(password: str) -> str:
+    """PBKDF2-SHA256 加盐哈希；格式 pbkdf2$轮数$盐$摘要。"""
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), bytes.fromhex(salt), _PBKDF2_ROUNDS
+    ).hex()
+    return f"pbkdf2${_PBKDF2_ROUNDS}${salt}${digest}"
 
+
+def verify_password(password: str, stored: str | None) -> bool:
+    """常量时间比较；格式不对一律判失败，不抛异常。"""
+    if not stored:
+        return False
+    try:
+        algo, rounds, salt, digest = stored.split("$")
+        if algo != "pbkdf2":
+            return False
+        calc = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), bytes.fromhex(salt), int(rounds)
+        ).hex()
+        return hmac.compare_digest(calc, digest)
+    except (ValueError, TypeError):
+        return False
+
+
+def _now() -> datetime:
+    """统一 UTC 时间。"""
+    return datetime.now(timezone.utc)
+
+
+def create_session(conn: sqlite3.Connection, user_id: str, tenant_id: str, hours: int) -> tuple[str, str]:
+    """签发会话令牌；库里只存哈希，令牌只在响应里出现一次。"""
+    token = secrets.token_urlsafe(32)
+    expires = (_now() + timedelta(hours=hours)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    conn.execute(
+        "INSERT INTO sessions(token_hash, user_id, tenant_id, created_at, expires_at) VALUES(?,?,?,?,?)",
+        (hash_key(token), user_id, tenant_id, _now().isoformat().replace("+00:00", "Z"), expires),
+    )
+    conn.commit()
+    return token, expires
+
+
+def revoke_session(conn: sqlite3.Connection, token: str) -> None:
+    """登出：删除会话，令牌立即失效。"""
+    conn.execute("DELETE FROM sessions WHERE token_hash=?", (hash_key(token),))
+    conn.commit()
+
+
+def _principal_from_row(row: sqlite3.Row) -> Principal:
+    """行转主体；角色不在白名单按未登记处理。"""
     policy = ROLE_POLICY.get(row["role"])
-    if policy is None:  # 角色不在白名单 = 视同未登记
+    if policy is None:
         raise AppError(ErrorCode.AUTH_INVALID, 401, "角色未登记")
-
     return Principal(
         user_id=row["user_id"],
         tenant_id=row["tenant_id"],
@@ -163,6 +196,77 @@ def get_principal(
         tier=policy["tier"],
         caps=set(policy["caps"]),
     )
+
+
+def login(conn: sqlite3.Connection, username: str, password: str, hours: int) -> dict:
+    """用户名密码登录。
+
+    失败行为：用户不存在、口令错误、账号/租户停用，统一抛 401（不泄漏是哪一种）。
+    """
+    row = conn.execute(
+        """SELECT u.*, t.status AS tenant_status
+           FROM users u JOIN tenants t ON t.tenant_id = u.tenant_id
+           WHERE u.username = ?""",
+        (username,),
+    ).fetchone()
+    if row is None or not verify_password(password, row["password_hash"]):
+        raise AppError(ErrorCode.AUTH_INVALID, 401, "用户名或密码错误")
+    if row["status"] != "active" or row["tenant_status"] != "active":
+        raise AppError(ErrorCode.AUTH_INVALID, 401, "账号已停用")
+
+    token, expires = create_session(conn, row["user_id"], row["tenant_id"], hours)
+    principal = _principal_from_row(row)
+    return {
+        "token": token,
+        "expires_at": expires,
+        "user": {
+            "user_id": principal.user_id,
+            "tenant_id": principal.tenant_id,
+            "name": principal.name,
+            "role": principal.role,
+            "tier": principal.tier,
+            "caps": sorted(principal.caps),
+        },
+    }
+
+
+def get_principal(
+    request: Request,
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> Principal:
+    """解析并校验调用方身份：优先 Bearer 会话，其次 X-API-Key（兼容脚本调用）。
+
+    失败行为：缺凭据 401 AUTH_MISSING；无效/过期/停用 401 AUTH_INVALID。
+    """
+    auth = request.headers.get("Authorization", "")
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else request.query_params.get("token")
+    if token:
+        row = conn.execute(
+            """SELECT u.*, t.status AS tenant_status
+               FROM sessions s
+               JOIN users u ON u.user_id = s.user_id
+               JOIN tenants t ON t.tenant_id = u.tenant_id
+               WHERE s.token_hash = ? AND s.expires_at > ?""",
+            (hash_key(token), _now().isoformat().replace("+00:00", "Z")),
+        ).fetchone()
+        if row is None or row["status"] != "active" or row["tenant_status"] != "active":
+            raise AppError(ErrorCode.AUTH_INVALID, 401, "登录已过期，请重新登录")
+        return _principal_from_row(row)
+
+    raw = _extract_key(request)
+    if not raw:
+        raise AppError(ErrorCode.AUTH_MISSING, 401, "缺少登录令牌或 X-API-Key")
+
+    row = conn.execute(
+        """SELECT u.*, t.status AS tenant_status
+           FROM users u JOIN tenants t ON t.tenant_id = u.tenant_id
+           WHERE u.api_key_hash = ?""",
+        (hash_key(raw),),
+    ).fetchone()
+    # 未登记一律拒绝，不做"先放行后补权限"
+    if row is None or row["status"] != "active" or row["tenant_status"] != "active":
+        raise AppError(ErrorCode.AUTH_INVALID, 401, "API Key 无效或已停用")
+    return _principal_from_row(row)
 
 
 def require(*caps: str) -> Callable[..., Principal]:

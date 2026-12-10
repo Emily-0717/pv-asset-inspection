@@ -99,6 +99,16 @@ class HarnessCfg(BaseModel):
     tool_timeout_seconds: float = Field(default=8.0, gt=0)
 
 
+class SecurityCfg(BaseModel):
+    """登录态参数。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_hours: int = Field(default=12, ge=1, le=168)
+    # 演示口令；生产应改为强口令并接 IdP
+    demo_password: str = "demo1234"
+
+
 class ThresholdsCfg(BaseModel):
     """业务阈值：只放配置，代码里不写死；version 会随决策一起落库。"""
 
@@ -124,6 +134,7 @@ class Settings(BaseModel):
     rag: RagCfg = RagCfg()
     harness: HarnessCfg = HarnessCfg()
     thresholds: ThresholdsCfg = ThresholdsCfg()
+    security: SecurityCfg = SecurityCfg()
     source_path: str = ""
 
     @property

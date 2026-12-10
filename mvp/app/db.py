@@ -59,9 +59,24 @@ def init_schema(settings: Settings) -> None:
     try:
         for script in sorted(sql_dir.glob("*.sql")):
             conn.executescript(script.read_text(encoding="utf-8"))
+        ensure_auth_columns(conn)
         conn.commit()
     finally:
         conn.close()
+
+
+def ensure_auth_columns(conn: sqlite3.Connection) -> None:
+    """给老库补 username / password_hash 列。
+
+    为什么不用 ALTER TABLE IF NOT EXISTS：SQLite 不支持，而启动时脚本会重复执行；
+    先查 PRAGMA 再按需 ALTER，才能同时兼容新库与已有库。
+    """
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+    if "username" not in cols:
+        conn.execute("ALTER TABLE users ADD COLUMN username TEXT")
+    if "password_hash" not in cols:
+        conn.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username)")
 
 
 def audit(

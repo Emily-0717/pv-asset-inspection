@@ -6,7 +6,9 @@
 """
 from __future__ import annotations
 
+import html as html_lib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -16,7 +18,22 @@ sys.path.insert(0, str(ROOT))  # 允许直接以脚本方式运行时导入 app 
 from app.services import rag  # noqa: E402
 from app.config import load_settings  # noqa: E402
 from app.db import connect, init_schema, new_id, now_iso  # noqa: E402
-from app.security import hash_key  # noqa: E402
+from app.security import hash_key, hash_password  # noqa: E402
+
+# 演示登录账号：用户名 → 用户 ID；口令统一 demo1234（仅合成演示）
+DEMO_LOGINS = {
+    "u_platform": "platform",
+    "u_admin": "admin",
+    "u_asset": "asset",
+    "u_safety": "safety",
+    "u_clean": "clean",
+    "u_engineer": "engineer",
+    "u_inspector": "inspector",
+    "u_finance": "finance",
+    "u_viewer": "viewer",
+    "u_other": "other",
+}
+DEMO_PASSWORD = "demo1234"
 
 # 演示 Key：仅用于本地与测试；真实部署必须由管理员创建并立即轮换
 DEMO_USERS = [
@@ -120,6 +137,12 @@ def seed_users(conn) -> None:
                VALUES(?,?,?,?,?,?,?,?)""",
             (user_id, tenant_id, name, role, "L1", hash_key(key), "active", now_iso()),
         )
+        # 老库升级：补用户名与口令哈希（只在缺失时写，避免每次启动重置口令）
+        conn.execute(
+            """UPDATE users SET username = ?, password_hash = ?
+               WHERE user_id = ? AND (username IS NULL OR password_hash IS NULL)""",
+            (DEMO_LOGINS.get(user_id), hash_password(DEMO_PASSWORD), user_id),
+        )
     conn.commit()
 
 
@@ -137,6 +160,55 @@ def seed_docs(conn) -> None:
                                           synthetic, status, created_by, created_at)
                VALUES(?,?,?,?,?,?,?,?,?,?)""",
             (doc_id, "t_solar", title, doc_type, "seed", "v1", 1, "active", "u_engineer", now_iso()),
+        )
+        for seq, chunk in enumerate(rag.chunk_text(content, 380, 60)):
+            chunk_id = f"{doc_id}-{seq}"
+            conn.execute(
+                """INSERT INTO knowledge_chunks(chunk_id, doc_id, tenant_id, seq, content, embedding, created_at)
+                   VALUES(?,?,?,?,?,?,?)""",
+                (chunk_id, doc_id, "t_solar", seq, chunk, None, now_iso()),
+            )
+            conn.execute(
+                "INSERT INTO knowledge_fts(chunk_id, tenant_id, title, body) VALUES(?,?,?,?)",
+                (chunk_id, "t_solar", rag.segment(title), rag.segment(chunk)),
+            )
+    conn.commit()
+
+
+def _strip_html(raw: str) -> str:
+    """去脚本/样式/标签并反转义，保留可读正文。"""
+    raw = re.sub(r"(?is)<(script|style).*?</\1>", " ", raw)
+    raw = re.sub(r"(?s)<[^>]+>", " ", raw)
+    text = html_lib.unescape(raw)
+    return re.sub(r"[ \t\r\f\v]+", " ", text).strip()
+
+
+def seed_materials(conn) -> None:
+    """把 app/materials 下的更新资料灌进知识库，供检索与问答引用。
+
+    这些 HTML 是 2026-12 更新版（业务量/成本、事件回放底稿、尽调清单等），
+    直接解析入库，避免再手工复制粘贴。
+    """
+    mat_dir = Path(__file__).resolve().parents[1] / "app" / "materials"
+    if not mat_dir.exists():
+        return
+    for path in sorted(mat_dir.glob("*.html")):
+        title = "资料·" + path.stem.replace("energy-solar-", "")
+        exists = conn.execute(
+            "SELECT doc_id FROM knowledge_docs WHERE tenant_id='t_solar' AND title=?", (title,)
+        ).fetchone()
+        if exists:
+            continue
+        content = _strip_html(path.read_text(encoding="utf-8"))
+        if len(content) < 50:
+            continue
+        doc_id = new_id("doc")
+        conn.execute(
+            """INSERT INTO knowledge_docs(doc_id, tenant_id, title, doc_type, source, version,
+                                          synthetic, status, created_by, created_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            (doc_id, "t_solar", title, "case", "energy-solar-update", "2026-12", 1, "active",
+             "u_engineer", now_iso()),
         )
         for seq, chunk in enumerate(rag.chunk_text(content, 380, 60)):
             chunk_id = f"{doc_id}-{seq}"
@@ -227,6 +299,7 @@ def bootstrap(config_path: str | None = None) -> dict[str, int]:
     try:
         seed_users(conn)
         seed_docs(conn)
+        seed_materials(conn)
         seed_wiki(conn)
         seed_assets(conn)
         counts = {

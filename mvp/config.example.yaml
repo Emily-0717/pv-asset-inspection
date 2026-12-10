@@ -35,6 +35,10 @@ harness:
   max_steps: 4                  # 工具调用轮数预算
   tool_timeout_seconds: 8
 
+security:
+  session_hours: 12             # 登录令牌有效期
+  demo_password: demo1234       # 演示账号统一口令；生产必须改掉
+
 thresholds:
   version: "2026.11-v1"         # 阈值版本，写入决策并在响应里回显
   deviation_warn: 0.12          # 偏差提示线

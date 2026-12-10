@@ -86,6 +86,15 @@ class UserPatchIn(BaseModel):
     status: Literal["active", "disabled"] | None = None
 
 
+class LoginIn(BaseModel):
+    """登录入参；用户名与口令都不回显在日志里。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=2, max_length=40)
+    password: str = Field(min_length=4, max_length=128)
+
+
 class TenantIn(BaseModel):
     """租户创建（仅平台管理员）。"""
 

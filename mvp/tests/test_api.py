@@ -240,6 +240,41 @@ def test_harness_parse_rejects_non_json() -> None:
     assert exc.value.code == "MODEL_INVALID_OUTPUT"
 
 
+def test_login_and_token(client: TestClient) -> None:
+    """用户名口令登录后，Bearer 令牌可用；错误口令 401。"""
+    ok = client.post("/auth/login", json={"username": "viewer", "password": "demo1234"})
+    assert ok.status_code == 200, ok.text
+    token = ok.json()["data"]["token"]
+    me = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200
+    assert me.json()["data"]["role"] == "viewer"
+
+    bad = client.post("/auth/login", json={"username": "viewer", "password": "wrong"})
+    assert bad.status_code == 401
+
+
+def test_role_differs_by_token(client: TestClient) -> None:
+    """同样是登录态，工程师能入库、访客 403——角色差异由后端强制。"""
+    def login(name: str) -> str:
+        res = client.post("/auth/login", json={"username": name, "password": "demo1234"})
+        return res.json()["data"]["token"]
+
+    eng = {"Authorization": f"Bearer {login('engineer')}"}
+    viewer = {"Authorization": f"Bearer {login('viewer')}"}
+    payload = {"title": "令牌权限测试", "content": "工程师应能写入文档，访客不能写入同一篇文档。"}
+
+    assert client.post("/knowledge/docs", headers=eng, json=payload).status_code == 200
+    assert client.post("/knowledge/docs", headers=viewer, json=payload).status_code == 403
+
+
+def test_materials_ingested(client: TestClient) -> None:
+    """2026-12 更新的资料应已进入知识库，可被检索到。"""
+    res = client.get("/knowledge/search", headers=H(K_VIEWER), params={"q": "尽调 资料", "top_k": 5})
+    assert res.status_code == 200
+    titles = [item["title"] for item in res.json()["data"]["items"]]
+    assert any("资料·" in t for t in titles), titles
+
+
 def test_audit_written(client: TestClient) -> None:
     """关键动作必须落审计，且 before/after 可还原。"""
     res = client.get("/audit", headers=H(K_ADMIN), params={"limit": 50})
