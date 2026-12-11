@@ -139,6 +139,7 @@ python scripts\check_deploy.py https://<你的服务名>.onrender.com
 | GET | `/knowledge/docs` | knowledge:read（可带 tenant，仅平台管理员） |
 | GET | `/knowledge/search?q=` | knowledge:read |
 | GET | `/knowledge/docs/{doc_id}` | knowledge:read（文档正文分块） |
+| POST | `/model/warmup` | agent:ask（本地模型预热，未配模型时 503） |
 | GET | `/metrics/summary` | metrics:read（12 项指标口径，全部待采集） |
 | POST | `/wiki/nodes`、`/wiki/edges` | wiki:write |
 | GET | `/wiki/nodes`、`/wiki/graph`、`/wiki/nodes/{id}/neighbors` | wiki:read |
