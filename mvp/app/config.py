@@ -195,4 +195,18 @@ def load_settings(path: str | None = None) -> Settings:
     if not Path(settings.storage.sql_dir).is_absolute():
         settings.storage.sql_dir = str((base / settings.storage.sql_dir).resolve())
     settings.source_path = str(cfg_path)
+
+    # 模型超时/重试允许用环境变量覆盖：本地 Ollama 慢，云上必须能单独调大超时
+    if os.environ.get("SOLAR_MODEL_TIMEOUT"):
+        try:
+            settings.model.timeout_seconds = float(os.environ["SOLAR_MODEL_TIMEOUT"])
+        except ValueError as exc:
+            raise AppError(ErrorCode.CONFIG_INVALID, 500, "SOLAR_MODEL_TIMEOUT 必须是数字") from exc
+    if os.environ.get("SOLAR_MODEL_MAX_RETRIES"):
+        try:
+            settings.model.max_retries = int(os.environ["SOLAR_MODEL_MAX_RETRIES"])
+        except ValueError as exc:
+            raise AppError(ErrorCode.CONFIG_INVALID, 500, "SOLAR_MODEL_MAX_RETRIES 必须是整数") from exc
+    if os.environ.get("SOLAR_MODEL_NO_THINK"):
+        settings.model.disable_thinking = os.environ["SOLAR_MODEL_NO_THINK"] == "1"
     return settings

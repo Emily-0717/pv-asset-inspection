@@ -90,6 +90,103 @@ ollama pull nomic-embed-text
 
 然后把 `embedding_model` 填成 `nomic-embed-text`，重启即可从纯 FTS 切到 FTS + 向量混合检索（`rag.mode: hybrid` 自动生效）。
 
+## 六、让线上（Render）调用本机 Ollama
+
+Render 免费实例**跑不了 Ollama**（无 GPU、内存 512MB、镜像也装不下）。可行架构是：
+
+```
+浏览器 → Render 上的 MVP → HTTPS 隧道 → 你电脑上的 Ollama(11434) → qwen3:4b
+```
+
+### 6.1 临时演示：Cloudflare 快速隧道（5 分钟）
+
+1）本机启动 Ollama（默认只听 127.0.0.1，隧道会连它，不用改监听地址）：
+
+```powershell
+ollama serve
+ollama pull qwen3:4b
+```
+
+2）下载 cloudflared（Windows amd64），解压后开一个**常驻**窗口：
+
+```powershell
+cloudflared tunnel --url http://127.0.0.1:11434
+```
+
+它会打印一个 `https://xxxx.trycloudflare.com` 地址，这个地址就是公网入口。
+
+3）到 Render → 服务 → Environment，加这几个变量：
+
+| 变量 | 值 |
+|---|---|
+| `SOLAR_MODEL_BASE_URL` | `https://xxxx.trycloudflare.com/v1` |
+| `SOLAR_MODEL_API_KEY` | `ollama`（Ollama 不校验，但代码要求非空） |
+| `SOLAR_MODEL_NAME` | `qwen3:4b` |
+| `SOLAR_MODEL_TIMEOUT` | `180` |
+| `SOLAR_MODEL_MAX_RETRIES` | `0` |
+| `SOLAR_MODEL_NO_THINK` | `1` |
+
+保存后 Render 会自动重启，然后验证：
+
+```powershell
+# 从公网看隧道是否通（应返回 models 列表）
+curl.exe https://xxxx.trycloudflare.com/v1/models
+
+# 从应用侧看
+$h = @{ 'X-API-Key' = 'sk_viewer_demo' }
+Invoke-RestMethod https://solar-triage-mvp.onrender.com/model/status -Headers $h
+```
+
+`reachable: true`、`models` 里有 `qwen3:4b` 即接通；再问一次，`degraded` 应为 `false`。
+
+### 6.2 必须知道的风险
+
+- **Ollama 没有任何鉴权**：隧道地址一旦泄露，别人可以直接用你的显卡算力，甚至 `ollama rm` 删模型。临时演示够用，别长期挂。
+- **地址会变**：快速隧道每次重启换域名，Render 环境变量要跟着改。
+- **电脑不能睡**：休眠/断网即不可用；Windows 电源计划要把睡眠设为“从不”。
+- **超时**：Render 代理对单请求有时限（约 100 秒），4B 冷启动可能踩线；先手动问一次把模型加载进显存/内存，并设置 `OLLAMA_KEEP_ALIVE=-1` 常驻。
+- **流量**：每次问答都要把 prompt 和结果走一遍公网，注意别把真实数据发进去（本项目是合成数据）。
+
+### 6.3 稳定方案：自己的 VPS（推荐长期用）
+
+一台 4C8G 以上、带公网 IP 的机器：
+
+```yaml
+# docker-compose.yml
+services:
+  ollama:
+    image: ollama/ollama
+    restart: always
+    volumes: ["./ollama:/root/.ollama"]
+  caddy:
+    image: caddy:2
+    restart: always
+    ports: ["443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - ./data:/data
+```
+
+```
+# Caddyfile：反代 + Basic Auth，避免裸奔
+ollama.example.com {
+    basicauth {
+        solar $2a$14$<bcrypt哈希>
+    }
+    reverse_proxy ollama:11434
+}
+```
+
+然后 Render 环境变量：
+
+```
+SOLAR_MODEL_BASE_URL=https://ollama.example.com/v1
+SOLAR_MODEL_API_KEY=任意非空
+SOLAR_MODEL_NAME=qwen3:4b
+```
+
+注意：Caddy 的 Basic Auth 和应用的 Bearer 是两套；Ollama 忽略 Bearer，所以 `api_key` 只用于通过代码的“非空”判断，真正拦人的是 Caddy。
+
 ## 七、常见问题
 
 | 现象 | 原因 | 处理 |

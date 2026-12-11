@@ -1,4 +1,4 @@
-﻿# 晨曦光伏 · 知识增强分流 MVP
+# 晨曦光伏 · 知识增强分流 MVP
 
 面向「晴天发电偏低」的**只读分流与排查辅助**最小可用版本：FastAPI 单进程 + SQLite 裸 SQL + 自建 Agent Harness + RAG + Wiki 知识图谱 + 多租户分层权限。
 
@@ -93,7 +93,7 @@ $env:SOLAR_MVP_CONFIG = 'config.ollama.yaml'
 python run.py            # http://127.0.0.1:8011
 ```
 
-详见 [OLLAMA.md](OLLAMA.md)。
+详见 [OLLAMA.md](OLLAMA.md)。线上（Render）调用本机 Ollama 的做法见该文档第 6 节：隧道 + `SOLAR_MODEL_*` 环境变量。
 
 自检：
 
