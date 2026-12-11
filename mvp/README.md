@@ -1,4 +1,4 @@
-# 晨曦光伏 · 知识增强分流 MVP
+﻿# 晨曦光伏 · 知识增强分流 MVP
 
 面向「晴天发电偏低」的**只读分流与排查辅助**最小可用版本：FastAPI 单进程 + SQLite 裸 SQL + 自建 Agent Harness + RAG + Wiki 知识图谱 + 多租户分层权限。
 
@@ -25,6 +25,7 @@
 | 资产巡检 | `assets.py` + `002_assets_decisions.sql`：站点/单元/组串/逆变器、巡检任务、缺陷闭环 | 提交巡检自动建缺陷；消缺必须写说明 |
 | 分流闭环 | `decisions.py`：结论落库、安全审查、人工确认、只读导出 | 双卡点独立；同一人不能双签；未 confirmed 禁止导出 |
 | 登录与角色 | `security.py` 会话令牌 + `login.html` / `console.html` | 角色不同则导航、待办、按钮不同；后端仍强制鉴权 |
+| 指标与用户 | `services/metrics.py` + `/metrics/summary`；`/admin/users` | 12 项 T/R/C 口径全部标“待采集”；管理员可建人、改角色、停用 |
 | 权限 | `security.py`：API Key + 角色能力表 + 租户隔离 | 默认拒绝；跨租户读/写均 403；提权路径被掐断 |
 
 ## 2. 目录
@@ -98,7 +99,7 @@ python run.py            # http://127.0.0.1:8011
 
 ```powershell
 python scripts\verify.py           # 预期最后一行：ALL CHECKS PASSED (13/13)
-python -m pytest tests -q          # 预期：17 passed
+python -m pytest tests -q          # 预期：26 passed
 python scripts\evaluate.py         # 预期：Top-1 准确率 100%（24 条合成样本）
 
 # 线上部署后自检（7 项，含冷启动等待）
@@ -137,6 +138,8 @@ python scripts\check_deploy.py https://<你的服务名>.onrender.com
 | POST | `/knowledge/docs` | knowledge:write |
 | GET | `/knowledge/docs` | knowledge:read（可带 tenant，仅平台管理员） |
 | GET | `/knowledge/search?q=` | knowledge:read |
+| GET | `/knowledge/docs/{doc_id}` | knowledge:read（文档正文分块） |
+| GET | `/metrics/summary` | metrics:read（12 项指标口径，全部待采集） |
 | POST | `/wiki/nodes`、`/wiki/edges` | wiki:write |
 | GET | `/wiki/nodes`、`/wiki/graph`、`/wiki/nodes/{id}/neighbors` | wiki:read |
 | GET | `/wiki/view?api_key=` | wiki:read（单文件 HTML） |

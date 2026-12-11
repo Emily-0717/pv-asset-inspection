@@ -229,10 +229,12 @@ def confirm(
     return get(conn, tenant_id, decision_id)
 
 
-def export_markdown(conn: sqlite3.Connection, tenant_id: str, decision_id: str) -> dict[str, Any]:
+def export_markdown(
+    conn: sqlite3.Connection, tenant_id: str, decision_id: str, actor_role: str = ""
+) -> dict[str, Any]:
     """导出只读建议草稿；未 confirmed 一律拒绝。
 
-    失败行为：未过双卡点 409；内容固定带水印、免责声明与阈值版本。
+    失败行为：未过双卡点 409；清洗调度只能导出积灰类（避免越权确认限功率）。
     """
     row = _load(conn, tenant_id, decision_id)
     if row["status"] != "confirmed":
@@ -240,8 +242,10 @@ def export_markdown(conn: sqlite3.Connection, tenant_id: str, decision_id: str) 
             ErrorCode.CONFLICT, 409,
             f"当前状态 {row['status']}，必须安全审查通过且人工确认后才能导出",
         )
-
     data = _row(row)
+    top_type = (data["candidates"][0]["type"] if data["candidates"] else "") or ""
+    if actor_role == "cleaning_dispatcher" and top_type != "dust":
+        raise AppError(ErrorCode.ROLE_FORBIDDEN, 403, "清洗调度只能导出积灰类建议")
     lines = [
         "# 排查建议（草稿）",
         "",
@@ -279,5 +283,16 @@ def export_markdown(conn: sqlite3.Connection, tenant_id: str, decision_id: str) 
         "---",
         "本文件不含收益结论；成本口径须引用已登记的财务口径。",
     ]
+    if top_type == "dust":
+        # 积灰类额外给一段排期草案，供清洗调度参考（仍须人工确认）
+        lines[lines.index("---"):lines.index("---")] = [
+            "## 清洗排期草案（由清洗调度确认）",
+            "",
+            "- 建议窗口：下一个非雨天、辐照较低的清晨时段（人工选定）。",
+            "- 作业范围：本单元组串表面清洗，不含电气拆装。",
+            "- 前置条件：安全审批完成；现场确认无带电风险。",
+            "- 复测要求：清洗后 3 日内回填同组对比数据。",
+            "",
+        ]
     return {"decision_id": decision_id, "format": "md", "filename": f"{decision_id}.md",
             "content": "\n".join(lines)}

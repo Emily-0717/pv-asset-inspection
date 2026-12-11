@@ -27,6 +27,7 @@ K_OTHER = "sk_other_demo"
 K_CLEAN = "sk_clean_demo"
 K_SAFETY = "sk_safety_demo"
 K_INSPECTOR = "sk_inspector_demo"
+K_FINANCE = "sk_finance_demo"
 
 
 def H(key: str) -> dict[str, str]:
@@ -282,6 +283,24 @@ def test_agent_runs_recorded(client: TestClient) -> None:
     assert res.status_code == 200
     items = res.json()["data"]["items"]
     assert items and "latency_ms" in items[0] and "degraded" in items[0]
+
+
+def test_metrics_summary(client: TestClient) -> None:
+    """财务可看 12 项指标口径，且全部标待采集。"""
+    res = client.get("/metrics/summary", headers=H(K_FINANCE))
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["total"] == 12
+    assert all(i["status"] == "pending_collection" for i in data["items"])
+
+
+def test_doc_detail(client: TestClient) -> None:
+    """文档详情返回分块正文，供控制台点开原文。"""
+    docs = client.get("/knowledge/docs", headers=H(K_VIEWER)).json()["data"]["items"]
+    doc_id = docs[0]["doc_id"]
+    res = client.get(f"/knowledge/docs/{doc_id}", headers=H(K_VIEWER))
+    assert res.status_code == 200
+    assert res.json()["data"]["chunks"]
 
 
 def test_audit_written(client: TestClient) -> None:

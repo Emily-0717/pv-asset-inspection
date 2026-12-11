@@ -16,6 +16,7 @@ from fastapi.responses import HTMLResponse
 from .services import rag, wiki
 from .services import assets as asset_svc
 from .services import decisions as decision_svc
+from .services import metrics as metric_svc
 from .config import Settings
 from .db import audit, get_conn, new_id, now_iso
 from .errors import AppError, ErrorCode
@@ -50,6 +51,7 @@ from .security import (
     CAP_INSPECTION_WRITE,
     CAP_KNOWLEDGE_READ,
     CAP_KNOWLEDGE_WRITE,
+    CAP_METRICS_READ,
     CAP_TRIAGE_ADVISE,
     CAP_TRIAGE_CONFIRM,
     CAP_WIKI_READ,
@@ -260,6 +262,30 @@ def list_docs(
         (tenant_id, limit),
     ).fetchall()
     return ok({"items": [dict(r) for r in rows], "count": len(rows)})
+
+
+@router.get("/knowledge/docs/{doc_id}")
+def get_doc(
+    doc_id: str,
+    request: Request,
+    principal: Principal = Depends(require(CAP_KNOWLEDGE_READ)),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> dict[str, Any]:
+    """文档详情：元信息 + 分块正文，供控制台点开查看原文。"""
+    row = conn.execute(
+        """SELECT doc_id, title, doc_type, source, version, synthetic, created_at
+           FROM knowledge_docs WHERE doc_id=? AND tenant_id=?""",
+        (doc_id, principal.tenant_id),
+    ).fetchone()
+    if row is None:
+        # 存在但不属于本租户 → 403；彻底不存在 → 404
+        if conn.execute("SELECT 1 FROM knowledge_docs WHERE doc_id=?", (doc_id,)).fetchone():
+            raise AppError(ErrorCode.TENANT_FORBIDDEN, 403, "文档不属于当前租户")
+        raise AppError(ErrorCode.NOT_FOUND, 404, "文档不存在")
+    chunks = conn.execute(
+        "SELECT seq, content FROM knowledge_chunks WHERE doc_id=? ORDER BY seq", (doc_id,)
+    ).fetchall()
+    return ok({**dict(row), "chunks": [{"seq": c["seq"], "content": c["content"]} for c in chunks]})
 
 
 @router.get("/knowledge/search")
@@ -558,6 +584,15 @@ def create_tenant(
     return ok({"tenant_id": tenant_id, "name": payload.name, "plan": payload.plan})
 
 
+@router.get("/metrics/summary")
+def metrics_summary(
+    request: Request,
+    principal: Principal = Depends(require(CAP_METRICS_READ)),
+) -> dict[str, Any]:
+    """T/R/C 12 项指标的口径与采集状态（当前全部待采集）。"""
+    return ok(metric_svc.summary())
+
+
 @router.get("/audit")
 def list_audit(
     request: Request,
@@ -786,7 +821,7 @@ def export_decision(
     conn: sqlite3.Connection = Depends(get_conn),
 ) -> dict[str, Any]:
     """导出只读建议草稿；未过双卡点一律 409。"""
-    data = decision_svc.export_markdown(conn, principal.tenant_id, decision_id)
+    data = decision_svc.export_markdown(conn, principal.tenant_id, decision_id, principal.role)
     _audit(conn, request, principal, "DECISION_EXPORT", "decision", decision_id,
            after={"format": payload.format, "bytes": len(data["content"])})
     return ok(data)

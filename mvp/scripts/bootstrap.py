@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))  # 允许直接以脚本方式运行时导入 app 
 from app.services import rag  # noqa: E402
 from app.config import load_settings  # noqa: E402
 from app.db import connect, init_schema, new_id, now_iso  # noqa: E402
-from app.security import hash_key, hash_password  # noqa: E402
+from app.security import ROLE_POLICY, hash_key, hash_password  # noqa: E402
 
 # 演示登录账号：用户名 → 用户 ID；口令统一 demo1234（仅合成演示）
 DEMO_LOGINS = {
@@ -132,11 +132,14 @@ def seed_users(conn) -> None:
         ("t_other", "对照租户（隔离测试）", "trial", "active", now_iso()),
     )
     for user_id, tenant_id, name, role, key in DEMO_USERS:
+        tier = ROLE_POLICY.get(role, {}).get("tier", "L1")
         conn.execute(
             """INSERT OR IGNORE INTO users(user_id, tenant_id, name, role, tier, api_key_hash, status, created_at)
                VALUES(?,?,?,?,?,?,?,?)""",
-            (user_id, tenant_id, name, role, "L1", hash_key(key), "active", now_iso()),
+            (user_id, tenant_id, name, role, tier, hash_key(key), "active", now_iso()),
         )
+        # 层级以角色表为准；老库此前统一写了 L1，这里纠正
+        conn.execute("UPDATE users SET tier=? WHERE user_id=? AND tier<>?", (tier, user_id, tier))
         # 老库升级：补用户名与口令哈希（只在缺失时写，避免每次启动重置口令）
         conn.execute(
             """UPDATE users SET username = ?, password_hash = ?

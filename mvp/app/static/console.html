@@ -82,7 +82,12 @@
 <script>
 /* ---------------- 基础 ---------------- */
 const TOKEN_KEY = "solar_token";
-const state = { token: localStorage.getItem(TOKEN_KEY) || "", me: null, tab: "overview", chat: [] };
+const API_KEY_KEY = "solar_api_key";
+const state = {
+  token: localStorage.getItem(TOKEN_KEY) || "",
+  apiKey: localStorage.getItem(API_KEY_KEY) || "",
+  me: null, tab: "overview", chat: []
+};
 
 // 深链接：?token=... 与 #tab，用于演示/截图/分享；token 用完即从地址栏移除
 (function applyDeepLink() {
@@ -133,10 +138,26 @@ function modal(html) {
 function closeModal() { document.getElementById("modal").classList.remove("show"); }
 document.getElementById("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
 
+// 线上代理网关会剥离 Authorization / X-API-Key 请求头，但 query 参数可透传。
+// 因此除了请求头（本地环境）外，同时把 API Key 作为 ?api_key= 附加到 URL。
+function authHeaders() {
+  const h = {};
+  if (state.token) h["Authorization"] = "Bearer " + state.token;
+  if (state.apiKey) h["X-API-Key"] = state.apiKey;
+  return h;
+}
+function withApiKey(path) {
+  if (!state.apiKey) return path;
+  const [base, qs] = path.split("?");
+  const params = new URLSearchParams(qs || "");
+  if (!params.has("api_key")) params.set("api_key", state.apiKey);
+  return base + "?" + params.toString();
+}
+
 async function api(path, opts = {}) {
-  const headers = { Authorization: "Bearer " + state.token };
+  const headers = authHeaders();
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(path, {
+  const res = await fetch(withApiKey(path), {
     method: opts.method || "GET", headers,
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
   });
@@ -154,6 +175,8 @@ const TABS = [
   { id: "knowledge", label: "知识库", cap: "knowledge:read" },
   { id: "assets", label: "资产巡检", cap: "asset:read" },
   { id: "triage", label: "分流结论", cap: "triage:advise" },
+  { id: "metrics", label: "指标口径", cap: "metrics:read" },
+  { id: "users", label: "用户管理", cap: "admin:users" },
   { id: "safety", label: "安全审查", cap: "triage:confirm", roles: ["safety_officer", "tenant_admin", "platform_admin"] },
   { id: "audit", label: "审计", cap: "audit:read" },
 ];
@@ -170,7 +193,7 @@ function renderNav() {
 /* ---------------- 应用 ---------------- */
 const app = {
   async boot() {
-    if (!state.token) { location.href = "/login"; return; }
+    if (!state.token && !state.apiKey) { location.href = "/login"; return; }
     try {
       state.me = await api("/auth/me");
     } catch (e) { return; }
@@ -181,10 +204,11 @@ const app = {
     renderNav();
     await app.render();
   },
-  go(tab) { state.tab = tab; renderNav(); app.render(); },
+  go(tab) { state.tab = tab; history.replaceState(null, "", "#" + tab); renderNav(); app.render(); },
   logout(silent) {
-    if (!silent) { fetch("/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + state.token } }).catch(() => {}); }
+    if (!silent) { fetch(withApiKey("/auth/logout"), { method: "POST", headers: authHeaders() }).catch(() => {}); }
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(API_KEY_KEY);
     localStorage.removeItem("solar_user");
     location.href = "/login";
   },
@@ -196,6 +220,8 @@ const app = {
       if (state.tab === "knowledge") return await app.viewKnowledge(v);
       if (state.tab === "assets") return await app.viewAssets(v);
       if (state.tab === "triage") return await app.viewTriage(v);
+      if (state.tab === "metrics") return await app.viewMetrics(v);
+      if (state.tab === "users") return await app.viewUsers(v);
       if (state.tab === "safety") return await app.viewSafety(v);
       if (state.tab === "audit") return await app.viewAudit(v);
       return await app.viewOverview(v);
@@ -236,7 +262,7 @@ const app = {
       todos.push(["知识文档", docs === null ? "—" : docs, "去知识库", "knowledge"]);
     }
     if (state.me.role === "finance_manager") {
-      todos.push(["成本口径", "只读", "查看指标", "overview"]);
+      todos.push(["指标口径", "12 项", "查看 T/R/C", "metrics"]);
     }
 
     const caps = state.me.caps.map(c => `<span class="tag">${CAP_LABEL[c] || c}</span>`).join("");
@@ -280,7 +306,9 @@ const app = {
   async viewQA(v) {
     v.innerHTML = `
       <div class="card">
-        <div class="row"><b>知识问答</b><span class="muted">基于知识库检索 + 模型回答，答案带引用</span></div>
+        <div class="row"><b>知识问答</b><span class="muted">基于知识库检索 + 模型回答，答案带引用</span>
+          <span class="sp"></span>
+          <button onclick="state.chat=[];app.renderChat()">清空对话</button></div>
         <div class="chat" id="chat" style="margin-top:12px"></div>
         <div class="askbar">
           <input id="q" placeholder="例如：积灰怎么排查？限发和故障怎么区分？" />
@@ -375,8 +403,9 @@ const app = {
     try {
       const d = await api("/knowledge/search?top_k=6&q=" + encodeURIComponent(q));
       box.innerHTML = d.items.length ? d.items.map(it => `
-        <div class="card" style="margin-top:8px">
-          <div class="row"><b>${esc(it.title)}</b><span class="tag">${esc(it.chunk_id)}</span></div>
+        <div class="card" style="margin-top:8px;cursor:pointer" onclick="app.docDetail('${esc(it.doc_id)}')">
+          <div class="row"><b>${esc(it.title)}</b><span class="tag">${esc(it.chunk_id)}</span>
+            <span class="muted">点击看原文 →</span></div>
           <div class="muted" style="margin-top:4px">${esc(it.snippet)}</div>
         </div>`).join("") : '<div class="empty">没有命中</div>';
     } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
@@ -552,6 +581,12 @@ const app = {
       <td>${c.confidence == null ? '<span class="tag err">证据不足</span>' : c.confidence.toFixed(2)}</td>
       <td class="muted">${esc((c.evidence_ids || []).join(", ") || "—")}<br>${esc((c.missing || []).join("、"))}</td></tr>`).join("");
     const isSafety = ["safety_officer", "tenant_admin", "platform_admin"].includes(state.me.role);
+    const top = (d.candidates[0] || {}).type || "";
+    const confirmRole = { dust: "cleaning_dispatcher", curtailment: "asset_manager",
+      shading: "inspector", data_quality: "data_engineer", other: "asset_manager" }[top] || "asset_manager";
+    // 只给“对的人”看确认按钮：前端少误导，后端仍会强校验
+    const canConfirm = can("triage:confirm") && (state.me.role === confirmRole || state.me.role === "tenant_admin");
+    const canExport = can("decision:export") && (state.me.role !== "cleaning_dispatcher" || top === "dust");
     modal(`<h3 style="margin:0 0 4px">结论 ${esc(d.decision_id)}</h3>
       <div class="muted">${esc(d.unit_code)} · 偏差 ${(d.deviation_ratio * 100).toFixed(1)}% · 阈值 ${esc(d.threshold_version)}</div>
       <div class="row" style="margin:10px 0">
@@ -562,11 +597,12 @@ const app = {
       <div class="row" style="margin-top:14px">
         ${isSafety ? `<button onclick="app.safetyAct('${id}','pass')">安全通过</button>
           <button class="danger" onclick="app.safetyAct('${id}','block')">安全驳回</button>` : ""}
-        ${can("triage:confirm") ? `<button onclick="app.confirmAct('${id}','confirm')">人工确认</button>
+        ${canConfirm ? `<button onclick="app.confirmAct('${id}','confirm')">人工确认</button>
           <button class="danger" onclick="app.confirmAct('${id}','reject')">否决</button>` : ""}
-        ${can("decision:export") ? `<button class="primary" onclick="app.exportDecision('${id}')">导出草稿</button>` : ""}
+        ${canExport ? `<button class="primary" onclick="app.exportDecision('${id}')">导出草稿</button>` : ""}
       </div>
-      <div class="muted" style="margin-top:8px">确认权限按首位候选匹配：积灰→清洗调度；限功率→资产经理；遮挡→巡检员；数据→数据工程师。</div>`);
+      <div class="muted" style="margin-top:8px">首位候选：${esc(top)}；该类结论应由 ${ROLE_LABEL[confirmRole] || confirmRole} 确认。
+        ${canConfirm || isSafety ? "" : "当前身份看不到对应按钮，是权限设计如此。"}</div>`);
   },
   async safetyAct(id, result) {
     const note = prompt(result === "pass" ? "审查意见：" : "驳回理由：");
@@ -625,6 +661,91 @@ const app = {
           <td>${esc(x.action)}</td><td class="muted">${esc(x.object_type)} ${esc((x.object_id || "").slice(0, 18))}</td>
           <td>${esc(x.actor_role)}</td></tr>`).join("") || '<tr><td colspan="4" class="empty">暂无记录</td></tr>'}</tbody></table>
       </div>`;
+  },
+
+  /* ---------- 指标口径 ---------- */
+  async viewMetrics(v) {
+    const d = await api("/metrics/summary");
+    const badge = s => s === "pending_collection"
+      ? '<span class="tag warn">待采集</span>' : '<span class="tag ok">已采集</span>';
+    v.innerHTML = `
+      <div class="card">
+        <div class="row"><b>T/R/C 指标口径</b>
+          <span class="tag">${d.collected}/${d.total} 已采集</span></div>
+        <div class="muted" style="margin-top:4px">${esc(d.note)}</div>
+        <table style="margin-top:8px"><thead><tr>
+          <th>编码</th><th>指标</th><th>分子 / 分母</th><th>时间窗</th><th>来源</th><th>责任人</th><th>状态</th>
+        </tr></thead><tbody>
+        ${d.items.map(m => `<tr><td><b>${esc(m.code)}</b></td><td>${esc(m.name)}</td>
+          <td class="muted">${esc(m.numerator)} / ${esc(m.denominator)}</td>
+          <td class="muted">${esc(m.window)}</td><td class="muted">${esc(m.source)}</td>
+          <td class="muted">${esc(m.owner)}</td><td>${badge(m.status)}</td></tr>`).join("")}
+        </tbody></table>
+      </div>
+      <div class="card"><b>说明</b><div class="muted" style="margin-top:4px">
+        这 12 项是验收口径，不是拍出来的成绩；没有按最近一次事件回填前，全部标“待采集”，
+        不能进验收、也不能对外引用。回填入口是 POST /metrics/{code}/collect（下一阶段开放界面）。</div></div>`;
+  },
+
+  /* ---------- 用户管理 ---------- */
+  async viewUsers(v) {
+    const d = await api("/admin/users");
+    const roles = ["viewer", "finance_manager", "inspector", "cleaning_dispatcher", "data_engineer",
+                   "safety_officer", "asset_manager", "tenant_admin", "platform_admin"];
+    v.innerHTML = `
+      <div class="card">
+        <div class="row"><b>租户用户</b><span class="tag">${d.count} 人</span></div>
+        <table style="margin-top:8px"><thead><tr><th>姓名</th><th>角色</th><th>层级</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody>${d.items.map(u => `<tr><td>${esc(u.name)}<div class="muted">${esc(u.user_id)}</div></td>
+          <td>${ROLE_LABEL[u.role] || esc(u.role)}</td><td>${esc(u.tier)}</td>
+          <td><span class="tag ${u.status === "active" ? "ok" : "err"}">${esc(u.status)}</span></td>
+          <td><button onclick="app.changeRole('${u.user_id}','${u.role}')">改角色</button>
+            <button onclick="app.toggleUser('${u.user_id}','${u.status}')">${u.status === "active" ? "停用" : "启用"}</button></td>
+          </tr>`).join("") || '<tr><td colspan="5" class="empty">暂无用户</td></tr>'}</tbody></table>
+      </div>
+      <div class="card">
+        <b>新建用户</b><div class="muted">Key 只显示一次，请当场保存。</div>
+        <div class="row" style="margin-top:8px">
+          <input id="uName" placeholder="姓名" style="width:160px">
+          <select id="uRole">${roles.map(r => `<option value="${r}">${ROLE_LABEL[r] || r}</option>`).join("")}</select>
+          <button class="primary" onclick="app.createUser()">创建并生成 Key</button>
+        </div>
+      </div>`;
+  },
+  async createUser() {
+    const name = document.getElementById("uName").value.trim();
+    if (name.length < 2) { toast("姓名至少 2 字", true); return; }
+    try {
+      const d = await api("/admin/users", { method: "POST", body: { name, role: document.getElementById("uRole").value } });
+      modal(`<h3 style="margin:0 0 8px">用户已创建</h3>
+        <p>姓名：${esc(name)} · 角色：${esc(d.role)}</p>
+        <p class="muted">API Key（只显示一次）：</p><pre>${esc(d.api_key)}</pre>
+        <button onclick="navigator.clipboard.writeText('${esc(d.api_key)}');toast('已复制')">复制</button>
+        <button onclick="closeModal();app.go('users')">关闭</button>`);
+    } catch (e) { toast(e.message, true); }
+  },
+  async toggleUser(userId, status) {
+    try {
+      await api(`/admin/users/${userId}`, { method: "PATCH", body: { status: status === "active" ? "disabled" : "active" } });
+      toast("已更新"); app.go("users");
+    } catch (e) { toast(e.message, true); }
+  },
+  async changeRole(userId, current) {
+    const role = prompt(`输入新角色（viewer/finance_manager/inspector/cleaning_dispatcher/data_engineer/safety_officer/asset_manager/tenant_admin）：`, current);
+    if (!role || role === current) return;
+    try { await api(`/admin/users/${userId}`, { method: "PATCH", body: { role } }); toast("已更新"); app.go("users"); }
+    catch (e) { toast(e.message, true); }
+  },
+
+  /* ---------- 文档详情 ---------- */
+  async docDetail(docId) {
+    try {
+      const d = await api("/knowledge/docs/" + docId);
+      modal(`<h3 style="margin:0 0 4px">${esc(d.title)}</h3>
+        <div class="muted">${esc(d.doc_type)} · 来源 ${esc(d.source)} · 版本 ${esc(d.version)}</div>
+        <div style="margin-top:10px">${(d.chunks || []).map(c => `<pre>${esc(c.content)}</pre>`).join("")}</div>
+        <button onclick="closeModal()">关闭</button>`);
+    } catch (e) { toast(e.message, true); }
   },
 
   openGraph() {

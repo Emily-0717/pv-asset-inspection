@@ -78,16 +78,17 @@
 
 <script>
 const DEMO = [
-  ["asset", "资产经理", "全站结论 · 确认 / 导出", "资"],
-  ["engineer", "数据工程师", "知识库 · 资产台账", "数"],
-  ["inspector", "巡检员", "巡检 · 缺陷消缺", "巡"],
-  ["clean", "清洗调度", "清洗候选 · 排期", "洗"],
-  ["safety", "安全专员", "安全审查 · 审计", "安"],
-  ["finance", "财务经理", "只读汇总（无业务写入）", "财"],
-  ["admin", "租户管理员", "用户管理 · 全部业务", "管"],
-  ["platform", "平台管理员", "跨租户", "平"],
-  ["viewer", "只读访客", "知识 · 问答 · 图谱", "访"],
+  ["asset", "资产经理", "全站结论 · 确认 / 导出", "资", "sk_asset_demo"],
+  ["engineer", "数据工程师", "知识库 · 资产台账", "数", "sk_engineer_demo"],
+  ["inspector", "巡检员", "巡检 · 缺陷消缺", "巡", "sk_inspector_demo"],
+  ["clean", "清洗调度", "清洗候选 · 排期", "洗", "sk_clean_demo"],
+  ["safety", "安全专员", "安全审查 · 审计", "安", "sk_safety_demo"],
+  ["finance", "财务经理", "只读汇总（无业务写入）", "财", "sk_finance_demo"],
+  ["admin", "租户管理员", "用户管理 · 全部业务", "管", "sk_admin_demo"],
+  ["platform", "平台管理员", "跨租户", "平", "sk_platform_demo"],
+  ["viewer", "只读访客", "知识 · 问答 · 图谱", "访", "sk_viewer_demo"],
 ];
+const KEY_OF = Object.fromEntries(DEMO.map(([u, , , , k]) => [u, k]));
 
 const accounts = document.getElementById("accounts");
 DEMO.forEach(([user, role, desc, initial]) => {
@@ -130,6 +131,9 @@ async function doLogin() {
     const body = await res.json();
     if (!body.ok) { err.textContent = body.error.msg; return; }
     localStorage.setItem("solar_token", body.data.token);
+    // 同时保存 API Key：线上代理网关会改写 Authorization 头，会话令牌兜底失效时
+    // 控制台可以用 X-API-Key 完成鉴权（后端已支持令牌失败后回退到 API Key）。
+    localStorage.setItem("solar_api_key", KEY_OF[username] || "");
     localStorage.setItem("solar_user", JSON.stringify(body.data.user));
     localStorage.setItem("solar_last_user", username);
     location.href = "/console";

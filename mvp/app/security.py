@@ -37,12 +37,14 @@ CAP_ASSET_READ = "asset:read"
 CAP_ASSET_WRITE = "asset:write"
 CAP_INSPECTION_WRITE = "inspection:write"
 CAP_DECISION_EXPORT = "decision:export"
+CAP_METRICS_READ = "metrics:read"
 
 ALL_CAPS = {
     CAP_KNOWLEDGE_READ, CAP_KNOWLEDGE_WRITE, CAP_WIKI_READ, CAP_WIKI_WRITE,
     CAP_AGENT_ASK, CAP_TRIAGE_ADVISE, CAP_TRIAGE_CONFIRM,
     CAP_ADMIN_USERS, CAP_ADMIN_TENANTS, CAP_AUDIT_READ,
     CAP_ASSET_READ, CAP_ASSET_WRITE, CAP_INSPECTION_WRITE, CAP_DECISION_EXPORT,
+    CAP_METRICS_READ,
 }
 
 # 角色 → 能力集合；tier 是给界面看的层级，cap 才是真正的闸门
@@ -57,40 +59,41 @@ ROLE_POLICY: dict[str, dict] = {
             CAP_AGENT_ASK, CAP_TRIAGE_ADVISE, CAP_TRIAGE_CONFIRM,
             CAP_ADMIN_USERS, CAP_AUDIT_READ,
             CAP_ASSET_READ, CAP_ASSET_WRITE, CAP_INSPECTION_WRITE, CAP_DECISION_EXPORT,
+            CAP_METRICS_READ,
         },
     },
     # 资产经理：能确认分流结论与导出，不能改原始数据（由写入能力缺失来体现）
     "asset_manager": {
         "tier": "L3",
         "caps": {CAP_KNOWLEDGE_READ, CAP_WIKI_READ, CAP_AGENT_ASK, CAP_TRIAGE_ADVISE,
-                 CAP_TRIAGE_CONFIRM, CAP_AUDIT_READ, CAP_ASSET_READ, CAP_DECISION_EXPORT},
+                 CAP_TRIAGE_CONFIRM, CAP_AUDIT_READ, CAP_ASSET_READ, CAP_DECISION_EXPORT, CAP_METRICS_READ},
     },
     # 安全专员：独立卡点，可看审计、可看结论队列、可驳回
     "safety_officer": {
         "tier": "L3",
         "caps": {CAP_KNOWLEDGE_READ, CAP_WIKI_READ, CAP_AGENT_ASK, CAP_TRIAGE_ADVISE,
-                 CAP_TRIAGE_CONFIRM, CAP_AUDIT_READ, CAP_ASSET_READ},
+                 CAP_TRIAGE_CONFIRM, CAP_AUDIT_READ, CAP_ASSET_READ, CAP_METRICS_READ},
     },
     # 清洗调度员：能写知识、能确认清洗类结论，不能确认限功率（服务层再判）
     "cleaning_dispatcher": {
         "tier": "L2",
         "caps": {CAP_KNOWLEDGE_READ, CAP_KNOWLEDGE_WRITE, CAP_WIKI_READ, CAP_AGENT_ASK,
-                 CAP_TRIAGE_ADVISE, CAP_TRIAGE_CONFIRM, CAP_ASSET_READ},
+                 CAP_TRIAGE_ADVISE, CAP_TRIAGE_CONFIRM, CAP_ASSET_READ, CAP_METRICS_READ, CAP_DECISION_EXPORT},
     },
     # 数据工程师：管数据与知识，不改业务结论
     "data_engineer": {
         "tier": "L2",
         "caps": {CAP_KNOWLEDGE_READ, CAP_KNOWLEDGE_WRITE, CAP_WIKI_READ, CAP_WIKI_WRITE,
-                 CAP_AGENT_ASK, CAP_TRIAGE_ADVISE, CAP_ASSET_READ, CAP_ASSET_WRITE},
+                 CAP_AGENT_ASK, CAP_TRIAGE_ADVISE, CAP_ASSET_READ, CAP_ASSET_WRITE, CAP_METRICS_READ},
     },
     # 巡检员：写现场知识与巡检记录，不能导出全站
     "inspector": {
         "tier": "L2",
         "caps": {CAP_KNOWLEDGE_READ, CAP_KNOWLEDGE_WRITE, CAP_WIKI_READ, CAP_AGENT_ASK,
-                 CAP_TRIAGE_ADVISE, CAP_ASSET_READ, CAP_INSPECTION_WRITE},
+                 CAP_TRIAGE_ADVISE, CAP_ASSET_READ, CAP_INSPECTION_WRITE, CAP_METRICS_READ},
     },
     # 财务：只读汇总 + 图谱只读，不给任何写权限
-    "finance_manager": {"tier": "L1", "caps": {CAP_KNOWLEDGE_READ, CAP_WIKI_READ, CAP_AGENT_ASK}},
+    "finance_manager": {"tier": "L1", "caps": {CAP_KNOWLEDGE_READ, CAP_WIKI_READ, CAP_AGENT_ASK, CAP_METRICS_READ}},
     # 只读访客：可看知识、图谱与资产台账，不涉及明细写入
     "viewer": {"tier": "L1", "caps": {CAP_KNOWLEDGE_READ, CAP_WIKI_READ, CAP_AGENT_ASK,
                                       CAP_ASSET_READ}},
@@ -240,8 +243,9 @@ def get_principal(
     """
     auth = request.headers.get("Authorization", "")
     token = auth[7:].strip() if auth.lower().startswith("bearer ") else request.query_params.get("token")
+    session_row = None
     if token:
-        row = conn.execute(
+        session_row = conn.execute(
             """SELECT u.*, t.status AS tenant_status
                FROM sessions s
                JOIN users u ON u.user_id = s.user_id
@@ -249,12 +253,16 @@ def get_principal(
                WHERE s.token_hash = ? AND s.expires_at > ?""",
             (hash_key(token), _now().isoformat().replace("+00:00", "Z")),
         ).fetchone()
-        if row is None or row["status"] != "active" or row["tenant_status"] != "active":
-            raise AppError(ErrorCode.AUTH_INVALID, 401, "登录已过期，请重新登录")
-        return _principal_from_row(row)
+        if session_row is not None and session_row["status"] == "active" and session_row["tenant_status"] == "active":
+            return _principal_from_row(session_row)
+        # 会话查不到时不立即 401，继续尝试 X-API-Key：
+        # 反向代理（分享链接网关）会改写 Authorization，或应用以多实例运行时
+        # SQLite 会话不共享；此时前端携带的有效 API Key 应能兜底完成鉴权。
 
     raw = _extract_key(request)
     if not raw:
+        if token:
+            raise AppError(ErrorCode.AUTH_INVALID, 401, "登录已过期，请重新登录")
         raise AppError(ErrorCode.AUTH_MISSING, 401, "缺少登录令牌或 X-API-Key")
 
     row = conn.execute(
