@@ -569,7 +569,7 @@ const app = {
     const initial = (state.me.name || "?").trim().charAt(0);
     document.getElementById("who").innerHTML =
       `<span class="avatar" aria-hidden="true">${esc(initial)}</span>` +
-      `<span><b>${esc(state.me.name)}</b> · ${esc(ROLE_LABEL[state.me.role] || state.me.role)} · ${esc(state.me.tier)}</span>`;
+      `<span><b>${esc(state.me.name)}</b> · ${esc(state.me.tier)}</span>`;
     if (!allowedTabs().some(t => t.id === state.tab)) state.tab = "overview";
     renderNav();
     await app.render();
@@ -1407,7 +1407,6 @@ app.viewOverview = async function (v) {
       <div class="row" style="margin-top:12px">
         <span class="tag">${ROLE_LABEL[state.me.role] || state.me.role}</span>
         <span class="tag">${esc(cfg.tagline)}</span>
-        <span class="tag">层级 ${esc(state.me.tier)}</span>
         <span class="tag">阈值 ${esc(h ? h.threshold_version : "-")}</span>
         <span class="tag">模型 ${h && h.model_enabled ? "已启用" : "未启用"}</span>
       </div>
