@@ -665,7 +665,7 @@ const app = {
   /* ---------- 知识问答 ---------- */
   async viewQA(v) {
     v.innerHTML = `
-      ${pageHead("知识问答", null, `<button class="sm" onclick="state.chat=[];app.renderChat()">清空对话</button>`)}
+      ${pageHead("知识问答", null, `<button class="sm" onclick="app.warmup()">预热模型</button><button class="sm" onclick="state.chat=[];app.renderChat()">清空对话</button>`)}
       <div class="card">
         <div class="chat" id="chat"></div>
         <div class="askbar">
@@ -699,6 +699,12 @@ const app = {
         ${m.meta ? `<div class="meta">${esc(m.meta)}</div>` : ""}${cites}</div>`;
     }).join("");
     box.scrollTop = box.scrollHeight;
+  },
+  async warmup() {
+    try {
+      const d = await api("/model/warmup", { method: "POST", body: {} });
+      toast(`模型已预热：${d.model} · ${d.latency_ms} ms`);
+    } catch (e) { toast(e.message, true); }
   },
   async ask() {
     const input = document.getElementById("q");

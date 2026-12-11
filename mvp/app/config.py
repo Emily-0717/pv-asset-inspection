@@ -66,6 +66,12 @@ class ModelCfg(BaseModel):
     temperature: float = 0.0
     # Qwen3 等思考型模型可用 "/no_think" 关闭思考链，本地小模型能快 2–3 倍
     disable_thinking: bool = False
+    # 单次生成长度上限：0 表示不限制（Qwen3 思考链会占 token，限制过小会导致正文为空）
+    max_tokens: int = Field(default=0, ge=0, le=8192)
+    # Ollama 专用：true/false 控制是否输出思考过程；留空不发送（云端接口不认识该字段）
+    think: bool | None = None
+    # Ollama 常驻参数：数字 -1 表示不卸载；字符串需带单位（如 "24h"）
+    keep_alive: str | int = ""
 
     @property
     def chat_enabled(self) -> bool:

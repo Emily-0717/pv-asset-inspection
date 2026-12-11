@@ -82,6 +82,25 @@ Render 这类平台跑不了 Ollama（无 GPU、镜像大），云端仍用 API 
 - 4B 模型对 JSON 协议不稳定，若频繁返回 `MODEL_INVALID_OUTPUT`（502），换 `qwen2.5:7b` 或 `llama3.1:8b`；
 - 回答含"预计增发/可节省"等词会被安全拦截，这是项目红线，不是模型坏了。
 
+### 预热与提速（对应自测报告 D3）
+
+首次调用慢，主要是模型加载 + 生成长度不可控。现在有三层缓解：
+
+1. **预热接口**：`POST /model/warmup`（需登录），先生成一次极短回答把模型加载进内存/显存：
+
+   ```powershell
+   $h = @{ 'Authorization' = 'Bearer <token>' }
+   Invoke-RestMethod http://127.0.0.1:8011/model/warmup -Method Post -Headers $h `
+     -ContentType 'application/json' -Body '{}'
+   ```
+
+   返回 `latency_ms` 与模型名；之后正常提问会明显变快。控制台「知识问答」页也有「预热模型」按钮。
+
+2. **关闭思考链**：`config.ollama.yaml` 里 `think: false`（Ollama 原生参数）。只靠提示词 `/no_think` 不可靠，Qwen3 会把 token 全用在思考上，正文可能为空；`max_tokens` 保持 `0`（不限制），限制小了一样会空。
+3. **模型常驻**：`keep_alive: -1`（数字，不要写成字符串 "-1"，Ollama 会报 `missing unit in duration`），Ollama 不会在空闲后卸载权重。
+
+配合 `think: false` 与预热，本机 qwen3:4b（CPU）实测：预热 9.9 秒，之后两次问答 32.6 / 31.0 秒，仍有 3 条引用；比未优化时的 52.9 秒有所下降，但要到 10 秒内需要 GPU 或更小的模型。
+
 ## 六、向量检索（可选）
 
 ```powershell

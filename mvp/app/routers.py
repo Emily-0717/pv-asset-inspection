@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import sqlite3
+import time
 from pathlib import Path
 from typing import Any
 
@@ -203,6 +204,21 @@ def auth_logout(
         revoke_session(conn, auth[7:].strip())
     _audit(conn, request, principal, "LOGOUT", "session", None)
     return ok({"logged_out": True})
+
+
+@router.post("/model/warmup")
+async def model_warmup(
+    request: Request,
+    principal: Principal = Depends(require(CAP_AGENT_ASK)),
+) -> dict[str, Any]:
+    """预热模型：发一条极短请求，把权重加载进内存/显存。
+
+    为什么需要：本地 Ollama 首次推理要加载模型（几十秒），预热后正常提问
+    能降到几秒；这也是自测报告 D3「本地模型慢」的代码层缓解手段。
+    """
+    s = _settings(request)
+    latency = await request.app.state.gateway.warmup()
+    return ok({"warmed": True, "model": s.model.model, "latency_ms": latency})
 
 
 @router.get("/auth/me")

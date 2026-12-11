@@ -303,6 +303,13 @@ def test_doc_detail(client: TestClient) -> None:
     assert res.json()["data"]["chunks"]
 
 
+def test_model_warmup_disabled(client: TestClient) -> None:
+    """未配置模型时预热应返回 503，而不是假装成功。"""
+    res = client.post("/model/warmup", headers=H(K_VIEWER), json={})
+    assert res.status_code == 503
+    assert res.json()["error"]["code"] == "MODEL_DISABLED"
+
+
 def test_audit_written(client: TestClient) -> None:
     """关键动作必须落审计，且 before/after 可还原。"""
     res = client.get("/audit", headers=H(K_ADMIN), params={"limit": 50})

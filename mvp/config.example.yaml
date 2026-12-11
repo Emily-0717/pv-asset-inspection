@@ -23,6 +23,9 @@ model:
   timeout_seconds: 20
   max_retries: 2
   temperature: 0.0
+  max_tokens: 0                 # 0 = 不限制；限制过小会让思考型模型正文为空
+  think: null                   # Ollama 专用 true/false；留空不发送
+  keep_alive: ""                # Ollama 专用：数字 -1 常驻；字符串需带单位如 "24h"
 
 rag:
   chunk_size: 380               # 每块目标字符数

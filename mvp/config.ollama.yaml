@@ -29,7 +29,10 @@ model:
   timeout_seconds: 180      # 本地小模型首次推理可能 20–60 秒
   max_retries: 0            # 本地调用重试只会让等待翻倍
   temperature: 0.0
-  disable_thinking: true    # Qwen3 关思考链，实测 55s -> 19s
+  disable_thinking: true    # 兼容旧逻辑：提示词追加 /no_think
+  think: false              # Ollama 原生参数：不输出思考过程，避免正文为空
+  max_tokens: 0             # 0 = 不限制；限制过小会把思考 token 用完导致正文为空
+  keep_alive: -1            # 数字 -1 表示模型常驻；字符串要带单位，如 "24h"
 
 rag:
   chunk_size: 380

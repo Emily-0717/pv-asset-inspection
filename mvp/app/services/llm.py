@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from typing import Any
 
 import httpx
@@ -65,6 +66,13 @@ class ModelGateway:
             "messages": messages,
             "temperature": self.cfg.temperature,
         }
+        if self.cfg.max_tokens:
+            payload["max_tokens"] = self.cfg.max_tokens
+        if self.cfg.think is not None:
+            payload["think"] = self.cfg.think
+        # Ollama 支持顶层 keep_alive；云端接口会忽略未知字段，但只在配置了才发
+        if self.cfg.keep_alive != "":
+            payload["keep_alive"] = self.cfg.keep_alive
         data = await self._post("/chat/completions", payload)
         try:
             content = data["choices"][0]["message"]["content"]
@@ -86,6 +94,29 @@ class ModelGateway:
         if len(vectors) != len(texts):
             raise AppError(ErrorCode.MODEL_INVALID_OUTPUT, 502, "向量数量与输入不一致")
         return vectors
+
+    async def warmup(self) -> int:
+        """预热模型：只发一条极短请求，不校验返回内容。
+
+        为什么单独实现：Qwen3 这类思考模型会把 token 全用在思考链上，
+        `content` 可能为空；预热的目的是把权重加载进来，空内容不应算失败。
+        出参：耗时毫秒数
+        失败行为：未配置抛 MODEL_DISABLED；网络/上游错误抛对应错误码。
+        """
+        if not self.cfg.chat_enabled:
+            raise AppError(ErrorCode.MODEL_DISABLED, 503, "未配置模型，无法预热")
+        payload: dict[str, Any] = {
+            "model": self.cfg.model,
+            "messages": [{"role": "user", "content": "ping"}],
+            "temperature": 0.0,
+        }
+        if self.cfg.think is not None:
+            payload["think"] = self.cfg.think
+        if self.cfg.keep_alive != "":
+            payload["keep_alive"] = self.cfg.keep_alive
+        started = time.perf_counter()
+        await self._post("/chat/completions", payload)
+        return int((time.perf_counter() - started) * 1000)
 
     def dump_fields(self, fields: list[str]) -> str:
         """记录"本次送了哪些字段"；即使字段值为空也留字段名，便于审计复现。"""
