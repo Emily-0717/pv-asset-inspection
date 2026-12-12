@@ -1,0 +1,1443 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>晨曦光伏 · 分流控制台</title>
+<style>
+  /* ============ 设计令牌 ============
+     底线：任何文字色不得浅于 --muted（#667060，白底 5.18:1 / 页面底 4.77:1，均过 AA）。
+     语义色一律「颜色 + 形状图标」双编码，不单靠颜色传意。 */
+  :root{
+    --bg:#F4F6F3; --surface:#FFFFFF; --surface-2:#FAFBF9;
+    --line:#E3E8E0; --line-strong:#CDD6CA;
+    --ink:#1B241A; --ink-2:#3E4A3B; --muted:#667060;
+    --accent:#2D654F; --accent-strong:#23503E; --accent-soft:#EAF1EC;
+    --ok:#2E6B4A; --ok-bg:#E6F1EA;
+    --warn:#8A5A1B; --warn-bg:#FAF0DF;
+    --danger:#A63A2B; --danger-bg:#FBE9E6; --danger-strong:#8E3023;
+    --info:#2B5C8A; --info-bg:#E8F0F8;
+    /* 间距阶梯 4-8-12-16-24-32 */
+    --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+    /* 字号 6 级：28 / 20 / 15 / 14 / 13 / 12（12 只用于标签与徽章） */
+    --f-display:28px; --f-h1:20px; --f-h2:15px; --f-body:14px; --f-sm:13px; --f-xs:12px;
+    --r-sm:6px; --r:8px; --r-lg:12px;
+    --shadow:0 1px 2px rgba(27,36,26,.06);
+    --shadow-lg:0 12px 32px rgba(27,36,26,.18);
+    --measure:68ch;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:var(--f-body)/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+  input,select,textarea,button{font:inherit;color:inherit}
+  h1,h2,h3,h4,p{margin:0}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  /* ============ 顶栏 ============ */
+  header{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--line);
+         padding:var(--s3) var(--s4);display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:var(--s2);font-size:var(--f-h2);font-weight:600}
+  .brand .logo{width:26px;height:26px;border-radius:var(--r-sm);background:var(--accent);color:#fff;
+               display:flex;align-items:center;justify-content:center;font-size:var(--f-xs);font-weight:700}
+  .who{display:flex;align-items:center;gap:var(--s2);font-size:var(--f-sm);color:var(--muted)}
+  .who .avatar{width:24px;height:24px;border-radius:var(--r-sm);background:var(--accent-soft);color:var(--accent);
+               display:flex;align-items:center;justify-content:center;font-size:var(--f-xs);font-weight:700}
+  .who b{color:var(--ink);font-weight:600}
+  .sp{flex:1}
+
+  /* ============ 导航 ============ */
+  nav{display:flex;gap:var(--s1);padding:0 var(--s4);background:var(--surface);
+      border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+  nav::-webkit-scrollbar{display:none}
+  nav a{padding:10px var(--s3);color:var(--muted);text-decoration:none;white-space:nowrap;
+       font-size:var(--f-sm);border-bottom:2px solid transparent;margin-bottom:-1px}
+  nav a:hover{color:var(--ink)}
+  nav a.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+
+  /* ============ 页面骨架 ============ */
+  main{padding:var(--s5) var(--s4) 64px;max-width:1120px;margin:0 auto}
+  .page-head{display:flex;align-items:flex-start;gap:var(--s4);flex-wrap:wrap;margin-bottom:var(--s5)}
+  .page-head h1{font-size:var(--f-h1);font-weight:600;line-height:1.3}
+  .page-head .sub{font-size:var(--f-sm);color:var(--muted);margin-top:var(--s1)}
+  .page-head .aside{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap;margin-left:auto}
+
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);
+        padding:var(--s4);box-shadow:var(--shadow)}
+  .card + .card{margin-top:var(--s4)}
+  .card-head{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;margin-bottom:var(--s3)}
+  .card-head h2{font-size:var(--f-h2);font-weight:600}
+  .card-head .count{font-size:var(--f-xs);color:var(--muted)}
+  .hint{font-size:var(--f-sm);color:var(--muted)}
+  .muted{color:var(--muted);font-size:var(--f-sm)}
+  .row{display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap}
+  .stack{display:flex;flex-direction:column;gap:var(--s4)}
+
+  /* ============ 待办卡 ============ */
+  .grid{display:grid;gap:var(--s4);grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+  .kpi-card{display:flex;flex-direction:column;gap:var(--s2)}
+  .kpi-card .label{font-size:var(--f-sm);color:var(--muted)}
+  .kpi{font-size:var(--f-display);font-weight:700;line-height:1.15;
+       font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+  .kpi-card .act{margin-top:var(--s2);align-self:flex-start}
+
+  /* ============ 按钮四级：主要 / 次要 / 文字 / 危险 ============ */
+  button{border:1px solid var(--line-strong);background:var(--surface);border-radius:var(--r);
+         padding:0 var(--s4);min-height:36px;cursor:pointer;font-size:var(--f-body);
+         display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .12s,border-color .12s}
+  button:hover{background:var(--surface-2);border-color:#B4C0B1}
+  button:active{background:#F0F3EE}
+  button:disabled{opacity:.55;cursor:not-allowed}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  button.primary:hover{background:var(--accent-strong);border-color:var(--accent-strong)}
+  button.ghost{border-color:transparent;background:transparent;color:var(--accent);
+               padding:0 var(--s2);min-height:32px;font-size:var(--f-sm)}
+  button.ghost:hover{background:var(--accent-soft);border-color:transparent}
+  button.danger{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:600}
+  button.danger:hover{background:var(--danger-strong);border-color:var(--danger-strong)}
+  button.sm{min-height:32px;padding:0 var(--s3);font-size:var(--f-sm)}
+
+  /* ============ 表单 ============ */
+  input,select,textarea{border:1px solid var(--line-strong);border-radius:var(--r);
+        padding:8px var(--s3);background:var(--surface);min-height:36px}
+  textarea{min-height:auto;resize:vertical}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+  .form-grid{display:grid;gap:var(--s3) var(--s4);grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field-label{font-size:var(--f-sm);color:var(--ink-2);font-weight:500}
+  .field-label .unit{color:var(--muted);font-weight:400;margin-left:4px}
+  .field-err{font-size:var(--f-sm);color:var(--danger);min-height:0}
+  .checks{display:flex;gap:var(--s5);flex-wrap:wrap;margin-top:var(--s3)}
+  .check{display:flex;align-items:center;gap:var(--s2);font-size:var(--f-body);color:var(--ink-2);cursor:pointer}
+  .check input{width:16px;height:16px;min-height:0;padding:0;accent-color:var(--accent)}
+  .form-actions{display:flex;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s4)}
+
+  /* ============ 表格：主次列 + 数值右对齐 + 吸顶表头 ============ */
+  .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+  .table-wrap.scroll{max-height:62vh;overflow-y:auto}
+  table{width:100%;border-collapse:collapse;font-size:var(--f-sm)}
+  th,td{text-align:left;padding:10px var(--s3);border-bottom:1px solid #EEF1EC;vertical-align:top}
+  thead th{position:sticky;top:0;z-index:1;background:var(--surface-2);color:var(--muted);
+           font-weight:600;font-size:var(--f-xs);white-space:nowrap}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:#F6F8F4}
+  td.strong,th.strong{font-weight:600;color:var(--ink)}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  td.actions,th.actions{text-align:right;white-space:nowrap}
+  td.actions .row{gap:var(--s1);justify-content:flex-end;flex-wrap:nowrap}
+  .empty{color:var(--muted);padding:var(--s5) 0;text-align:center;font-size:var(--f-sm)}
+
+  /* ============ 状态徽章：图标 + 文字 + 语义色 ============ */
+  .badge{display:inline-flex;align-items:center;gap:5px;padding:2px var(--s2);border-radius:999px;
+         font-size:var(--f-xs);font-weight:500;white-space:nowrap;border:1px solid transparent}
+  .badge svg{width:12px;height:12px;flex:none}
+  .badge.ok{background:var(--ok-bg);color:var(--ok)}
+  .badge.warn{background:var(--warn-bg);color:var(--warn)}
+  .badge.danger{background:var(--danger-bg);color:var(--danger)}
+  .badge.info{background:var(--info-bg);color:var(--info)}
+  .badge.neutral{background:#EEF1EC;color:var(--ink-2)}
+  .tag{display:inline-block;padding:2px var(--s2);border-radius:var(--r-sm);font-size:var(--f-xs);
+       background:#EEF1EC;color:var(--ink-2);white-space:nowrap}
+  .caps{display:flex;flex-wrap:wrap;gap:var(--s2)}
+
+  /* 置信度条 */
+  .conf{display:flex;align-items:center;gap:var(--s2);justify-content:flex-end}
+  .conf-bar{width:64px;height:6px;border-radius:3px;background:#E8ECE5;overflow:hidden;flex:none}
+  .conf-bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+
+  details.more{border-top:1px solid var(--line);margin-top:var(--s4);padding-top:var(--s3)}
+  details.more summary{cursor:pointer;font-size:var(--f-sm);color:var(--ink-2);list-style:none;
+        display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  details.more summary .muted{font-size:var(--f-xs)}
+  details.more summary::-webkit-details-marker{display:none}
+  details.more summary::before{content:"▸";font-size:10px;transition:transform .12s}
+  details.more[open] summary::before{transform:rotate(90deg)}
+  details.more .body{margin-top:var(--s3)}
+
+  /* ============ 问答 ============ */
+  .chat{display:flex;flex-direction:column;gap:var(--s3);min-height:300px;max-height:60vh;overflow-y:auto;
+        padding-right:var(--s1)}
+  .msg{max-width:min(88%,var(--measure));padding:var(--s3) var(--s4);border-radius:var(--r-lg);font-size:var(--f-body)}
+  .msg.user{align-self:flex-end;background:var(--accent-soft);border:1px solid #D5E4DA;white-space:pre-wrap}
+  .msg.bot{align-self:flex-start;background:var(--surface-2);border:1px solid var(--line)}
+  .msg.bot p{margin:0 0 var(--s2)}
+  .msg.bot p:last-child{margin-bottom:0}
+  .msg.bot h4{font-size:var(--f-body);font-weight:600;margin:var(--s3) 0 var(--s1)}
+  .msg.bot h4:first-child{margin-top:0}
+  .msg.bot ul,.msg.bot ol{margin:0 0 var(--s2);padding-left:20px}
+  .msg.bot li{margin:2px 0}
+  .msg.bot code{background:#EEF1EC;padding:1px 5px;border-radius:4px;font-size:var(--f-sm)}
+  .msg .meta{font-size:var(--f-xs);color:var(--muted);margin-top:var(--s2);
+             display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+  .cite{display:inline-flex;align-items:center;gap:4px;padding:2px var(--s2);border-radius:var(--r-sm);
+        background:var(--surface);border:1px solid var(--line);font-size:var(--f-xs);color:var(--ink-2);
+        cursor:pointer;text-align:left}
+  .cite:hover{border-color:var(--accent);color:var(--accent)}
+  .askbar{display:flex;gap:var(--s2);margin-top:var(--s3)}
+  .askbar input{flex:1;min-width:0}
+  .typing{color:var(--muted);font-size:var(--f-sm)}
+
+  /* ============ 模态框：头 / 体 / 脚分离，只让中间滚 ============ */
+  .modal{position:fixed;inset:0;background:rgba(20,30,24,.5);display:none;align-items:center;
+         justify-content:center;padding:var(--s4);z-index:40}
+  .modal.show{display:flex}
+  .modal .box{background:var(--surface);border-radius:var(--r-lg);max-width:860px;width:100%;
+              max-height:88vh;display:flex;flex-direction:column;box-shadow:var(--shadow-lg)}
+  .m-head{padding:var(--s4) var(--s5);border-bottom:1px solid var(--line);flex:none}
+  .m-head h3{font-size:var(--f-h1);font-weight:600}
+  .m-head .sub{font-size:var(--f-sm);color:var(--muted);margin-top:var(--s1)}
+  .m-body{padding:var(--s4) var(--s5);overflow:auto;flex:1}
+  .m-foot{padding:var(--s3) var(--s5);border-top:1px solid var(--line);flex:none;
+          display:flex;gap:var(--s2);justify-content:flex-end;flex-wrap:wrap}
+  .m-foot .sp{flex:1}
+
+  pre{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r);padding:var(--s3);
+      overflow:auto;font:12px/1.6 Consolas,"SF Mono",monospace;white-space:pre-wrap;word-break:break-word}
+  .doc-chunk{padding:var(--s3) 0;border-bottom:1px solid #EEF1EC;white-space:pre-wrap;font-size:var(--f-body)}
+  .doc-chunk:last-child{border-bottom:0}
+  .doc-chunk .idx{font-size:var(--f-xs);color:var(--muted);margin-bottom:var(--s1)}
+
+  #toast{position:fixed;right:var(--s4);bottom:var(--s4);display:flex;flex-direction:column;
+         gap:var(--s2);z-index:60;max-width:min(92vw,420px)}
+  .toast{background:#22352B;color:#fff;padding:10px var(--s4);border-radius:var(--r);font-size:var(--f-sm);
+         box-shadow:var(--shadow-lg)}
+  .toast.err{background:#7D2C20}
+
+  /* ============ 移动端 ============ */
+  @media(max-width:720px){
+    main{padding:var(--s4) var(--s3) 72px}
+    header{padding:var(--s2) var(--s3)}
+    nav{padding:0 var(--s2)}
+    .brand span.t{display:none}
+    button{min-height:44px}
+    button.ghost,button.sm{min-height:44px}
+    input,select,textarea{font-size:16px;min-height:44px}
+    .page-head .aside{margin-left:0;width:100%}
+    .kpi{font-size:24px}
+    /* 表格转卡片列表 */
+    .table-wrap{overflow:visible;border:0;background:transparent}
+    .table-wrap.scroll{max-height:none;overflow:visible}
+    table.resp,table.resp tbody,table.resp tr,table.resp td{display:block;width:100%}
+    table.resp thead{display:none}
+    table.resp tr{border:1px solid var(--line);border-radius:var(--r);padding:var(--s3);
+                  margin-bottom:var(--s3);background:var(--surface);box-shadow:var(--shadow)}
+    table.resp td{border:0;padding:6px 0;display:flex;justify-content:space-between;
+                  gap:var(--s3);align-items:flex-start;text-align:right}
+    table.resp td::before{content:attr(data-label);color:var(--muted);font-size:var(--f-xs);
+                          flex:none;text-align:left;padding-top:2px}
+    table.resp td.actions{justify-content:flex-end;padding-top:var(--s2);margin-top:var(--s1);
+                          border-top:1px solid #EEF1EC}
+    table.resp td.actions::before{margin-right:auto}
+    table.resp td.empty{display:block;text-align:center;padding:var(--s4) 0}
+    table.resp td.empty::before{content:none}
+    table.resp td .conf{justify-content:flex-end}
+    .m-head,.m-body,.m-foot{padding-left:var(--s4);padding-right:var(--s4)}
+    .modal{padding:var(--s2)}
+    .modal .box{max-height:92vh}
+    .askbar{flex-direction:column}
+    .askbar button{width:100%}
+  }
+  @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<style>
+/* 主题覆盖：从绿色改为蓝色，整体放大一档，提升可读性 */
+:root{--bg:#f2f5fb;--card:#fff;--ink:#0f172a;--muted:#5b6b82;--line:#e2e8f3;
+      --accent:#2563eb;--warn:#b45309;--danger:#dc2626;--ok:#15803d}
+body{font-size:16px;line-height:1.7;background:linear-gradient(180deg,#e9effa 0,#f7f9fd 320px)}
+header{padding:14px 24px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
+header h1{font-size:18px;font-weight:700}
+.who{font-size:13.5px}
+button{padding:11px 18px;border-radius:10px;font-size:15px;font-weight:500}
+button.primary{background:linear-gradient(135deg,#3b82f6,#1d4ed8);border-color:#1d4ed8;
+  box-shadow:0 6px 16px rgba(37,99,235,.22)}
+button.primary:hover{filter:brightness(1.06)}
+nav{padding:16px 24px 0;gap:8px}
+nav a{padding:10px 18px;font-size:15px;border-radius:12px 12px 0 0}
+main{max-width:1240px;padding:0 24px 64px}
+.card{border-radius:16px;padding:20px 22px;margin-top:16px;box-shadow:0 2px 10px rgba(15,23,42,.05)}
+.grid{gap:16px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.kpi{font-size:34px;letter-spacing:-.5px}
+table{font-size:14.5px}
+th{padding:12px 8px;font-size:12.5px;text-transform:uppercase;letter-spacing:.4px}
+td{padding:14px 8px}
+.tag{font-size:12.5px;padding:3px 10px;border-radius:999px}
+input,select,textarea{padding:10px 12px;font-size:15px;border-radius:10px}
+.hero{background:linear-gradient(135deg,#1e3a8a,#2563eb 60%,#3b82f6);color:#fff;border:none}
+.hero .muted,.hero .tag{color:#dbeafe}
+.hero .tag{background:rgba(255,255,255,.16)}
+.hero h2{font-size:22px;margin:0 0 6px}
+.hero p{margin:0;font-size:14px;opacity:.92;max-width:760px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo" aria-hidden="true">晨</span><span class="t">晨曦光伏 · 分流控制台</span></div>
+  <span class="who" id="who">加载中…</span>
+  <span class="sp"></span>
+  <button class="sm" onclick="app.openGraph()">知识图谱</button>
+  <button class="sm" onclick="app.logout()" title="退出并回到登录页选择其他岗位">切换账号</button>
+</header>
+
+<nav id="nav" aria-label="功能导航"></nav>
+<main><div id="view"></div></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<div class="modal" id="modal" role="dialog" aria-modal="true"><div class="box" id="modalBox"></div></div>
+
+<script>
+/* ---------------- 基础 ---------------- */
+const TOKEN_KEY = "solar_token";
+const API_KEY_KEY = "solar_api_key";
+const state = {
+  token: localStorage.getItem(TOKEN_KEY) || "",
+  apiKey: localStorage.getItem(API_KEY_KEY) || "",
+  me: null, tab: "overview", chat: []
+};
+
+// 深链接：?token=... 与 #tab，用于演示/截图/分享；token 用完即从地址栏移除
+(function applyDeepLink() {
+  const params = new URLSearchParams(location.search);
+  const urlToken = params.get("token");
+  if (urlToken) {
+    state.token = urlToken;
+    localStorage.setItem(TOKEN_KEY, urlToken);
+    params.delete("token");
+    const qs = params.toString();
+    history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
+  }
+  const urlKey = params.get("api_key");
+  if (urlKey) { state.apiKey = urlKey; localStorage.setItem(API_KEY_KEY, urlKey); }
+  const hash = location.hash.replace("#", "");
+  if (hash) state.tab = hash;
+  // ?ask=问题 可自动发问，方便演示与截图留证
+  const ask = params.get("ask");
+  if (ask) state.pendingAsk = ask;
+})();
+
+const ROLE_LABEL = {
+  platform_admin: "平台管理员", tenant_admin: "租户管理员", asset_manager: "资产经理",
+  safety_officer: "安全专员", cleaning_dispatcher: "清洗调度员",
+  data_engineer: "数据工程师", inspector: "组件巡检员", finance_manager: "财务经理", viewer: "只读访客",
+};
+const CAP_LABEL = {
+  "knowledge:read": "读知识库", "knowledge:write": "维护知识库", "wiki:read": "看图谱",
+  "wiki:write": "维护图谱", "agent:ask": "知识问答", "triage:advise": "发起分流",
+  "triage:confirm": "审查/确认", "decision:export": "导出建议", "asset:read": "看资产台账",
+  "asset:write": "维护资产", "inspection:write": "巡检与消缺", "audit:read": "看审计",
+  "admin:users": "管理用户", "admin:tenants": "管理租户", "metrics:read": "看指标口径",
+};
+/* 状态一律中文化，并配形状图标——色盲用户不靠颜色也能分辨「通过 / 驳回」。 */
+const ICON = {
+  check:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.4l3.2 3.2L13 4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  x:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  clock:'<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 4.6V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  alert:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2l6.4 11H1.6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.4v3.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.4" r=".9" fill="currentColor"/></svg>',
+  dot:'<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.4" fill="currentColor"/></svg>',
+  shield:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l5.4 2v4.4c0 3.2-2.2 5.4-5.4 6-3.2-.6-5.4-2.8-5.4-6V3.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5.8 8.2l1.6 1.6 3-3.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+const STATUS = {
+  decision: {
+    pending_confirmation: { t: "待确认", tone: "warn", icon: "clock" },
+    confirmed: { t: "已确认", tone: "ok", icon: "check" },
+    rejected: { t: "已否决", tone: "danger", icon: "x" },
+    safety_blocked: { t: "安全驳回", tone: "danger", icon: "shield" },
+  },
+  safety: {
+    pending: { t: "待审查", tone: "info", icon: "clock" },
+    pass: { t: "审查通过", tone: "ok", icon: "check" },
+    block: { t: "审查驳回", tone: "danger", icon: "shield" },
+  },
+  confirm: {
+    pending: { t: "待确认", tone: "warn", icon: "clock" },
+    confirmed: { t: "已确认", tone: "ok", icon: "check" },
+    rejected: { t: "已否决", tone: "danger", icon: "x" },
+  },
+  inspection: {
+    planned: { t: "待执行", tone: "warn", icon: "clock" },
+    submitted: { t: "已提交", tone: "ok", icon: "check" },
+  },
+  defect: {
+    open: { t: "待消缺", tone: "danger", icon: "alert" },
+    closed: { t: "已消缺", tone: "ok", icon: "check" },
+  },
+  severity: {
+    high: { t: "高", tone: "danger", icon: "alert" },
+    medium: { t: "中", tone: "warn", icon: "dot" },
+    low: { t: "低", tone: "neutral", icon: "dot" },
+  },
+  user: {
+    active: { t: "启用", tone: "ok", icon: "check" },
+    disabled: { t: "停用", tone: "neutral", icon: "x" },
+  },
+  metric: {
+    pending_collection: { t: "待采集", tone: "warn", icon: "clock" },
+    collected: { t: "已采集", tone: "ok", icon: "check" },
+  },
+};
+const CAUSE_LABEL = { dust: "组件积灰", shading: "局部遮挡", curtailment: "逆变器限功率",
+                      data_quality: "数据质量异常", other: "其他原因" };
+const KIND_LABEL = { unit: "单元", string: "组串", inverter: "逆变器", site: "站点" };
+const DOC_TYPE_LABEL = { manual: "手册", sop: "SOP", case: "案例", faq: "FAQ" };
+const ACTION_LABEL = {
+  LOGOUT: "登出", KNOWLEDGE_INGEST: "知识入库", WIKI_NODE_CREATE: "建图谱节点", WIKI_EDGE_CREATE: "建图谱关系",
+  AGENT_ASK: "知识问答", TRIAGE_ADVISE: "发起分流", USER_CREATE: "创建用户", USER_UPDATE: "修改用户",
+  TENANT_CREATE: "创建租户", ASSET_CREATE: "创建资产", INSPECTION_CREATE: "派巡检", INSPECTION_SUBMIT: "提交巡检",
+  DEFECT_CLOSE: "缺陷消缺", DECISION_CREATE: "创建结论", SAFETY_REVIEW: "安全审查",
+  DECISION_CONFIRM: "人工确认", DECISION_EXPORT: "导出建议",
+};
+const OBJECT_LABEL = {
+  session: "会话", doc: "文档", wiki_node: "图谱节点", wiki_edge: "图谱关系", agent_run: "问答运行",
+  unit: "单元", user: "用户", tenant: "租户", asset: "资产", inspection: "巡检", defect: "缺陷", decision: "结论",
+};
+
+function can(cap) { return !!(state.me && state.me.caps.includes(cap)); }
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function badge(group, key) {
+  const m = (STATUS[group] || {})[key];
+  if (!m) return `<span class="badge neutral">${esc(key == null ? "—" : key)}</span>`;
+  return `<span class="badge ${m.tone}">${ICON[m.icon]}<span>${esc(m.t)}</span></span>`;
+}
+function pct(ratio, digits = 1) {
+  return ratio == null ? "—" : (ratio * 100).toFixed(digits) + "%";
+}
+function fmtTime(s) {
+  if (!s) return "—";
+  return String(s).replace("T", " ").replace(/\.\d+/, "").slice(0, 16);
+}
+function confBar(v) {
+  if (v == null) return `<span class="badge neutral">${ICON.alert}<span>证据不足</span></span>`;
+  const w = Math.max(0, Math.min(100, Math.round(v * 100)));
+  return `<span class="conf"><span class="conf-bar"><i style="width:${w}%"></i></span>` +
+         `<span class="num">${v.toFixed(2)}</span></span>`;
+}
+
+/* 表格统一构造：th 决定列名与对齐，td 自动带 data-label，移动端据此转卡片。 */
+function tbl(headers, rows, emptyText, opts = {}) {
+  const head = headers.map(h => `<th class="${h.cls || ""}">${esc(h.t)}</th>`).join("");
+  const body = rows.length
+    ? rows.map(r => `<tr>${r.map((c, i) => {
+        const cell = (c == null || typeof c === "string") ? { h: c == null ? "" : c } : c;
+        const cls = cell.cls != null ? cell.cls : (headers[i].cls || "");
+        return `<td class="${cls}" data-label="${esc(headers[i].t)}">${cell.h}</td>`;
+      }).join("")}</tr>`).join("")
+    : `<tr><td class="empty" colspan="${headers.length}">${esc(emptyText || "暂无数据")}</td></tr>`;
+  return `<div class="table-wrap${opts.scroll ? " scroll" : ""}">` +
+         `<table class="resp"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+/* 极简 Markdown：先转义再渲染，杜绝 XSS；只支持模型实际会输出的语法。 */
+function md(src) {
+  const lines = esc(src == null ? "" : src).replace(/\r\n/g, "\n").split("\n");
+  const out = [];
+  let list = null;
+  const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  const inline = s => s.replace(/`([^`]+)`/g, "<code>$1</code>")
+                       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    let m;
+    if (!line.trim()) { closeList(); continue; }
+    if ((m = line.match(/^#{1,6}\s+(.*)$/))) { closeList(); out.push(`<h4>${inline(m[1])}</h4>`); continue; }
+    if ((m = line.match(/^\s*[-*+]\s+(.*)$/))) {
+      if (list !== "ul") { closeList(); out.push("<ul>"); list = "ul"; }
+      out.push(`<li>${inline(m[1])}</li>`); continue;
+    }
+    if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
+      if (list !== "ol") { closeList(); out.push("<ol>"); list = "ol"; }
+      out.push(`<li>${inline(m[1])}</li>`); continue;
+    }
+    closeList();
+    out.push(`<p>${inline(line)}</p>`);
+  }
+  closeList();
+  return out.join("") || "<p>—</p>";
+}
+
+function toast(msg, isErr) {
+  const el = document.createElement("div");
+  el.className = "toast" + (isErr ? " err" : "");
+  el.textContent = msg;
+  document.getElementById("toast").appendChild(el);
+  setTimeout(() => el.remove(), 3600);
+}
+function modal(html) {
+  document.getElementById("modalBox").innerHTML = html;
+  const m = document.getElementById("modal");
+  m.classList.add("show");
+  const first = m.querySelector("textarea,input,select,button.primary,button.danger");
+  if (first) first.focus();
+}
+function closeModal() { document.getElementById("modal").classList.remove("show"); }
+document.getElementById("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+/* 意见/理由输入：取代原生 prompt()——可校验、可样式化、移动端 WebView 不会返回 null。 */
+function noteDialog({ title, desc, label, placeholder, confirmText, danger, onSubmit }) {
+  modal(`
+    <div class="m-head"><h3>${esc(title)}</h3>${desc ? `<div class="sub">${esc(desc)}</div>` : ""}</div>
+    <div class="m-body">
+      <label class="field">
+        <span class="field-label">${esc(label)}<span class="unit">必填</span></span>
+        <textarea id="noteInput" rows="4" placeholder="${esc(placeholder || "")}"></textarea>
+        <span class="field-err" id="noteErr"></span>
+      </label>
+    </div>
+    <div class="m-foot">
+      <button type="button" onclick="closeModal()">取消</button>
+      <button type="button" class="${danger ? "danger" : "primary"}" id="noteOk">${esc(confirmText)}</button>
+    </div>`);
+  const input = document.getElementById("noteInput");
+  const err = document.getElementById("noteErr");
+  const ok = document.getElementById("noteOk");
+  const submit = async () => {
+    const v = input.value.trim();
+    if (v.length < 2) { err.textContent = "请至少填写 2 个字，这段记录会进审计日志"; input.focus(); return; }
+    ok.disabled = true;
+    try { await onSubmit(v); }
+    catch (e) { err.textContent = e.message; ok.disabled = false; }
+  };
+  ok.onclick = submit;
+  input.addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit(); });
+}
+
+// 线上代理网关会剥离 Authorization / X-API-Key 请求头，但 query 参数可透传。
+// 因此除了请求头（本地环境）外，同时把 API Key 作为 ?api_key= 附加到 URL。
+function authHeaders() {
+  const h = {};
+  if (state.token) h["Authorization"] = "Bearer " + state.token;
+  if (state.apiKey) h["X-API-Key"] = state.apiKey;
+  return h;
+}
+function withApiKey(path) {
+  if (!state.apiKey) return path;
+  const [base, qs] = path.split("?");
+  const params = new URLSearchParams(qs || "");
+  if (!params.has("api_key")) params.set("api_key", state.apiKey);
+  return base + "?" + params.toString();
+}
+
+async function api(path, opts = {}) {
+  const headers = authHeaders();
+  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  const res = await fetch(withApiKey(path), {
+    method: opts.method || "GET", headers,
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  });
+  let body;
+  try { body = await res.json(); } catch (e) { throw new Error("响应不是 JSON（HTTP " + res.status + "）"); }
+  if (res.status === 401) { app.logout(true); throw new Error("登录已过期"); }
+  if (!body.ok) throw new Error((body.error && body.error.code || "ERROR") + "：" + (body.error && body.error.msg || ""));
+  return body.data;
+}
+
+/* ---------------- 导航 ---------------- */
+const TABS = [
+  { id: "overview", label: "我的工作台", cap: null, desc: "按你的岗位列出该处理的事" },
+  { id: "qa", label: "知识问答", cap: "agent:ask", desc: "基于知识库检索 + 模型回答，答案带可点开的引用" },
+  { id: "knowledge", label: "知识库", cap: "knowledge:read", desc: "检索与维护分流依据的文档" },
+  { id: "assets", label: "资产巡检", cap: "asset:read", desc: "资产台账、巡检任务与缺陷消缺" },
+  { id: "triage", label: "分流结论", cap: "triage:advise", desc: "输入偏差事实 → 候选原因与证据 → 人工确认" },
+  { id: "metrics", label: "指标口径", cap: "metrics:read", desc: "T/R/C 验收口径，未采集的不得对外引用" },
+  { id: "users", label: "用户管理", cap: "admin:users", desc: "租户内用户、角色与启用状态" },
+  { id: "safety", label: "安全审查", cap: "triage:confirm", roles: ["safety_officer", "tenant_admin", "platform_admin"],
+    desc: "只判红线，不判业务对错" },
+  { id: "audit", label: "审计", cap: "audit:read", desc: "谁在什么时候做了什么" },
+];
+function allowedTabs() {
+  return TABS.filter(t => (!t.roles || t.roles.includes(state.me.role)) && (!t.cap || can(t.cap)));
+}
+function renderNav() {
+  document.getElementById("nav").innerHTML = allowedTabs().map(t =>
+    `<a href="#${t.id}" data-tab="${t.id}" class="${t.id === state.tab ? "on" : ""}"
+       onclick="app.go('${t.id}');return false">${t.label}</a>`).join("");
+}
+function pageHead(title, sub, aside) {
+  const t = TABS.find(x => x.id === state.tab);
+  return `<div class="page-head">
+    <div><h1>${esc(title || (t && t.label) || "")}</h1>
+      <div class="sub">${esc(sub != null ? sub : (t && t.desc) || "")}</div></div>
+    ${aside ? `<div class="aside">${aside}</div>` : ""}
+  </div>`;
+}
+
+/* ---------------- 应用 ---------------- */
+const app = {
+  async boot() {
+    if (!state.token && !state.apiKey) { location.href = "/login"; return; }
+    try { state.me = await api("/auth/me"); } catch (e) { return; }
+    const initial = (state.me.name || "?").trim().charAt(0);
+    document.getElementById("who").innerHTML =
+      `<span class="avatar" aria-hidden="true">${esc(initial)}</span>` +
+      `<span><b>${esc(state.me.name)}</b> · ${esc(state.me.tier)}</span>`;
+    if (!allowedTabs().some(t => t.id === state.tab)) state.tab = "overview";
+    renderNav();
+    await app.render();
+  },
+  go(tab) { state.tab = tab; history.replaceState(null, "", "#" + tab); renderNav(); app.render(); window.scrollTo(0, 0); },
+  logout(silent) {
+    if (!silent) { fetch(withApiKey("/auth/logout"), { method: "POST", headers: authHeaders() }).catch(() => {}); }
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(API_KEY_KEY);
+    localStorage.removeItem("solar_user");
+    location.href = "/login";
+  },
+  async render() {
+    const v = document.getElementById("view");
+    v.innerHTML = '<div class="card empty">加载中…</div>';
+    try {
+      if (state.tab === "qa") return await app.viewQA(v);
+      if (state.tab === "knowledge") return await app.viewKnowledge(v);
+      if (state.tab === "assets") return await app.viewAssets(v);
+      if (state.tab === "triage") return await app.viewTriage(v);
+      if (state.tab === "metrics") return await app.viewMetrics(v);
+      if (state.tab === "users") return await app.viewUsers(v);
+      if (state.tab === "safety") return await app.viewSafety(v);
+      if (state.tab === "audit") return await app.viewAudit(v);
+      return await app.viewOverview(v);
+    } catch (e) {
+      v.innerHTML = `<div class="card"><div class="card-head"><h2>加载失败</h2></div>
+        <div class="hint">${esc(e.message)}</div></div>`;
+    }
+  },
+
+  /* ---------- 工作台 ---------- */
+  async viewOverview(v) {
+    const health = await api("/health");
+    let decisions = [], inspections = [], defects = [], docs = null;
+    if (can("triage:advise")) { try { decisions = (await api("/triage/decisions")).items; } catch (e) {} }
+    if (can("asset:read")) {
+      try { inspections = (await api("/inspections")).items; } catch (e) {}
+      try { defects = (await api("/defects")).items; } catch (e) {}
+    }
+    if (can("knowledge:read")) { try { docs = (await api("/knowledge/docs")).count; } catch (e) {} }
+
+    const pendingSafety = decisions.filter(d => d.safety.status === "pending" && d.status === "pending_confirmation").length;
+    const pendingConfirm = decisions.filter(d => d.safety.status === "pass" && d.confirm.status === "pending").length;
+    const planned = inspections.filter(i => i.status === "planned").length;
+    const openDefects = defects.filter(d => d.status === "open").length;
+
+    const todos = [];
+    if (state.me.role === "safety_officer" || state.me.role === "tenant_admin")
+      todos.push({ label: "待安全审查", value: pendingSafety, action: "去审查", tab: "safety" });
+    if (["cleaning_dispatcher", "asset_manager", "inspector", "data_engineer", "tenant_admin"].includes(state.me.role))
+      todos.push({ label: "待人工确认", value: pendingConfirm, action: "去确认", tab: "triage" });
+    if (["inspector", "asset_manager", "tenant_admin"].includes(state.me.role)) {
+      todos.push({ label: "待执行巡检", value: planned, action: "去巡检", tab: "assets" });
+      todos.push({ label: "待消缺缺陷", value: openDefects, action: "去处理", tab: "assets" });
+    }
+    if (["data_engineer", "tenant_admin"].includes(state.me.role))
+      todos.push({ label: "知识文档", value: docs === null ? "—" : docs, action: "去知识库", tab: "knowledge" });
+    if (state.me.role === "finance_manager")
+      todos.push({ label: "指标口径", value: "12 项", action: "查看 T/R/C", tab: "metrics" });
+
+    const modelBadge = health.model_enabled
+      ? `<span class="badge ok">${ICON.check}<span>模型已启用</span></span>`
+      : `<span class="badge warn">${ICON.alert}<span>模型未启用 · 问答走检索摘录</span></span>`;
+
+    v.innerHTML = `
+      ${pageHead("我的工作台",
+        `${ROLE_LABEL[state.me.role] || state.me.role} · 层级 ${state.me.tier} · 阈值 ${health.threshold_version}`,
+        `${modelBadge}<button class="sm" onclick="app.render()">刷新</button>`)}
+
+      <div class="stack">
+        ${todos.length ? `<div class="grid">${todos.map(t => `
+          <div class="card kpi-card">
+            <div class="label">${esc(t.label)}</div>
+            <div class="kpi">${esc(t.value)}</div>
+            <button class="sm act" onclick="app.go('${t.tab}')">${esc(t.action)} →</button>
+          </div>`).join("")}</div>` : `
+          <div class="card kpi-card">
+            <div class="label">你的岗位</div>
+            <div class="kpi" style="font-size:var(--f-h1)">${esc(ROLE_LABEL[state.me.role] || state.me.role)}</div>
+            <div class="hint">当前身份以只读 / 查询为主，没有待办队列。可用入口见上方导航。</div>
+          </div>`}
+
+        <div class="card">
+          <details class="more" style="border-top:0;margin-top:0;padding-top:0">
+            <summary>权限明细 · ${state.me.caps.length} 项<span class="muted">没有的入口不显示，直接调接口也会被 403 拦下</span></summary>
+            <div class="body caps">${state.me.caps.map(c => `<span class="tag">${esc(CAP_LABEL[c] || c)}</span>`).join("")}</div>
+          </details>
+        </div>
+      </div>`;
+  },
+
+  /* ---------- 知识问答 ---------- */
+  async viewQA(v) {
+    v.innerHTML = `
+      ${pageHead("知识问答", null, `<button class="sm" onclick="app.warmup()">预热模型</button><button class="sm" onclick="state.chat=[];app.renderChat()">清空对话</button>`)}
+      <div class="card">
+        <div class="chat" id="chat"></div>
+        <div class="askbar">
+          <input id="q" placeholder="例如：积灰怎么排查？限发和故障怎么区分？" aria-label="你的问题" />
+          <button class="primary" id="send" onclick="app.ask()">提问</button>
+        </div>
+        <div class="hint" style="margin-top:var(--s2)">回答会附引用，可点开看原文；模型未启用时返回知识库摘录。回答不构成最终结论。</div>
+      </div>`;
+    app.renderChat();
+    document.getElementById("q").addEventListener("keydown", e => { if (e.key === "Enter") app.ask(); });
+    if (state.pendingAsk) {
+      const q = state.pendingAsk; state.pendingAsk = null;
+      document.getElementById("q").value = q; app.ask();
+    }
+  },
+  renderChat() {
+    const box = document.getElementById("chat");
+    if (!box) return;
+    if (!state.chat.length) {
+      box.innerHTML = '<div class="empty">还没有对话。可以问：积灰怎么排查？限发和故障怎么区分？</div>';
+      return;
+    }
+    box.innerHTML = state.chat.map(m => {
+      const body = m.role === "bot" ? md(m.text) : esc(m.text);
+      const cites = (m.cites || []).length
+        ? `<div class="meta"><span>引用</span>${m.cites.map(c =>
+            `<button type="button" class="cite" title="点击查看原文"
+               onclick="app.docDetail('${esc(c.doc_id)}')">${esc(c.title)}</button>`).join("")}</div>`
+        : "";
+      return `<div class="msg ${m.role}">${body}
+        ${m.meta ? `<div class="meta">${esc(m.meta)}</div>` : ""}${cites}</div>`;
+    }).join("");
+    box.scrollTop = box.scrollHeight;
+  },
+  async warmup() {
+    try {
+      const d = await api("/model/warmup", { method: "POST", body: {} });
+      toast(`模型已预热：${d.model} · ${d.latency_ms} ms`);
+    } catch (e) { toast(e.message, true); }
+  },
+  async ask() {
+    const input = document.getElementById("q");
+    const q = input.value.trim();
+    if (!q) return;
+    input.value = "";
+    state.chat.push({ role: "user", text: q });
+    state.chat.push({ role: "bot", text: "正在检索知识库并生成回答…", meta: "" });
+    const idx = state.chat.length - 1;
+    app.renderChat();
+    const send = document.getElementById("send");
+    send.disabled = true;
+    const t0 = Date.now();
+    try {
+      const d = await api("/agent/ask", { method: "POST", body: { question: q, top_k: 5 } });
+      state.chat[idx] = {
+        role: "bot", text: d.answer,
+        meta: `${d.degraded ? "降级：检索摘录" : "模型回答"} · ${((Date.now() - t0) / 1000).toFixed(1)}s · ${d.citations.length} 条引用`,
+        cites: d.citations,
+      };
+    } catch (e) {
+      state.chat[idx] = { role: "bot", text: "这次没答上来：" + e.message, meta: "可稍后重试，或换一种问法" };
+    } finally {
+      send.disabled = false;
+      app.renderChat();
+    }
+  },
+
+  /* ---------- 知识库 ---------- */
+  async viewKnowledge(v) {
+    const docs = await api("/knowledge/docs");
+    const rows = docs.items.slice(0, 12).map(d => [
+      { h: `<span class="strong">${esc(d.title)}</span>`, cls: "strong" },
+      `<span class="tag">${esc(DOC_TYPE_LABEL[d.doc_type] || d.doc_type)}</span>`,
+      { h: esc(d.source), cls: "muted" },
+      { h: esc(d.version), cls: "muted" },
+      { h: `<button class="ghost" onclick="app.docDetail('${esc(d.doc_id)}')">查看</button>`, cls: "actions" },
+    ]);
+    v.innerHTML = `
+      ${pageHead("知识库", `共 ${docs.count} 篇文档 · 检索结果直接决定问答与分流的依据`)}
+      <div class="stack">
+        <div class="card">
+          <div class="card-head"><h2>检索</h2></div>
+          <div class="row">
+            <input id="kq" style="flex:1;min-width:0" placeholder="输入关键词，例如 积灰 / 限发 / 基线" aria-label="检索关键词" />
+            <button class="primary" onclick="app.kSearch()">检索</button>
+          </div>
+          <div id="kRes" style="margin-top:var(--s3)"></div>
+        </div>
+        ${can("knowledge:write") ? `
+        <div class="card">
+          <div class="card-head"><h2>新增知识</h2><span class="count">入库后自动切块并建索引</span></div>
+          <div class="form-grid">
+            <label class="field"><span class="field-label">标题</span>
+              <input id="kTitle" placeholder="例如：组件积灰排查 SOP" /></label>
+            <label class="field"><span class="field-label">类型</span>
+              <select id="kType">
+                <option value="manual">手册</option><option value="sop">SOP</option>
+                <option value="case">案例</option><option value="faq">FAQ</option>
+              </select></label>
+          </div>
+          <label class="field" style="margin-top:var(--s3)">
+            <span class="field-label">正文<span class="unit">不少于 20 字</span></span>
+            <textarea id="kContent" rows="5" placeholder="写下排查步骤、判据与需要补的材料"></textarea>
+          </label>
+          <div class="form-actions"><button class="primary" onclick="app.kIngest()">入库并建索引</button></div>
+        </div>` : ""}
+        <div class="card">
+          <div class="card-head"><h2>最近文档</h2><span class="count">显示前 ${Math.min(12, docs.items.length)} 篇</span></div>
+          ${tbl([{ t: "标题" }, { t: "类型" }, { t: "来源" }, { t: "版本" }, { t: "操作", cls: "actions" }], rows, "暂无文档")}
+        </div>
+      </div>`;
+    document.getElementById("kq").addEventListener("keydown", e => { if (e.key === "Enter") app.kSearch(); });
+  },
+  async kSearch() {
+    const q = document.getElementById("kq").value.trim();
+    if (!q) return;
+    const box = document.getElementById("kRes");
+    box.innerHTML = '<div class="typing">检索中…</div>';
+    try {
+      const d = await api("/knowledge/search?top_k=6&q=" + encodeURIComponent(q));
+      box.innerHTML = d.items.length ? d.items.map(it => `
+        <div class="card" style="margin-top:var(--s2);cursor:pointer" onclick="app.docDetail('${esc(it.doc_id)}')">
+          <div class="row" style="justify-content:space-between">
+            <b>${esc(it.title)}</b>
+            <span class="muted">点击看原文 →</span>
+          </div>
+          <div class="hint" style="margin-top:var(--s1)">${esc(it.snippet)}</div>
+        </div>`).join("") : '<div class="empty">没有命中，换个关键词试试</div>';
+    } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  },
+  async kIngest() {
+    const title = document.getElementById("kTitle").value.trim();
+    const content = document.getElementById("kContent").value.trim();
+    if (title.length < 2 || content.length < 20) { toast("标题至少 2 字、正文至少 20 字", true); return; }
+    try {
+      const d = await api("/knowledge/docs", { method: "POST", body: { title, content, doc_type: document.getElementById("kType").value } });
+      toast(`已入库 ${d.doc_id}（${d.chunks} 块）`); app.go("knowledge");
+    } catch (e) { toast(e.message, true); }
+  },
+
+  /* ---------- 资产巡检 ---------- */
+  async viewAssets(v) {
+    const [assets, defects] = await Promise.all([api("/assets"), api("/defects")]);
+    let inspections = [];
+    try { inspections = (await api("/inspections")).items; } catch (e) {}
+    const canAsset = can("asset:write"), canInsp = can("inspection:write");
+
+    const assetRows = assets.items.map(a => [
+      { h: esc(a.label), cls: "strong" },
+      `<span class="tag">${esc(KIND_LABEL[a.kind] || a.kind)}</span>`,
+      { h: esc(a.unit_code || "—") },
+      { h: a.capacity_kw == null ? "—" : esc(a.capacity_kw), cls: "num" },
+    ]);
+    const inspRows = inspections.map(i => [
+      { h: esc((assets.items.find(a => a.asset_id === i.asset_id) || {}).label || i.asset_id), cls: "strong" },
+      { h: fmtTime(i.scheduled_at) },
+      badge("inspection", i.status),
+      { h: i.status === "planned" && canInsp
+            ? `<button class="ghost" onclick="app.inspSubmit('${i.inspection_id}')">提交结果</button>` : "—",
+        cls: "actions" },
+    ]);
+    const defectRows = defects.items.map(d => [
+      { h: `${esc(d.item_name)}<div class="muted">${esc(d.description || "")}</div>`, cls: "strong" },
+      badge("severity", d.severity),
+      badge("defect", d.status),
+      { h: d.status === "open" && canInsp
+            ? `<button class="ghost" onclick="app.closeDefect('${d.defect_id}')">消缺</button>` : "—",
+        cls: "actions" },
+    ]);
+
+    v.innerHTML = `
+      ${pageHead("资产巡检")}
+      <div class="stack">
+        <div class="card">
+          <div class="card-head"><h2>资产台账</h2><span class="count">${assets.count} 个节点</span>
+            <span class="sp"></span>
+            ${canAsset ? '<button class="sm" onclick="app.assetForm()">+ 新建单元</button>' : ""}</div>
+          ${tbl([{ t: "名称" }, { t: "类型" }, { t: "单元" }, { t: "容量 kW", cls: "num" }], assetRows, "暂无资产")}
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>巡检任务</h2><span class="count">${inspections.length} 条</span>
+            <span class="sp"></span>
+            ${canInsp ? '<button class="sm" onclick="app.inspForm()">+ 派巡检</button>' : ""}</div>
+          ${tbl([{ t: "资产" }, { t: "计划时间" }, { t: "状态" }, { t: "操作", cls: "actions" }], inspRows, "暂无巡检任务")}
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>缺陷</h2>
+            <span class="count">${defects.items.filter(d => d.status === "open").length} 个待消缺</span></div>
+          ${tbl([{ t: "检查项" }, { t: "严重度" }, { t: "状态" }, { t: "操作", cls: "actions" }], defectRows, "暂无缺陷")}
+        </div>
+      </div>`;
+  },
+  assetForm() {
+    modal(`<div class="m-head"><h3>新建资产</h3></div>
+      <div class="m-body">
+        <div class="form-grid">
+          <label class="field"><span class="field-label">类型</span>
+            <select id="aKind"><option value="unit">单元</option><option value="string">组串</option>
+              <option value="inverter">逆变器</option><option value="site">站点</option></select></label>
+          <label class="field"><span class="field-label">名称</span>
+            <input id="aLabel" placeholder="例如：3 号方阵 U-09" /></label>
+          <label class="field"><span class="field-label">单元编号</span>
+            <input id="aUnit" placeholder="如 U-09" /></label>
+          <label class="field"><span class="field-label">容量<span class="unit">kW</span></span>
+            <input id="aCap" type="number" placeholder="0" /></label>
+        </div>
+      </div>
+      <div class="m-foot"><button onclick="closeModal()">取消</button>
+        <button class="primary" onclick="app.assetCreate()">创建</button></div>`);
+  },
+  async assetCreate() {
+    const label = document.getElementById("aLabel").value.trim();
+    if (!label) { toast("请填名称", true); return; }
+    try {
+      await api("/assets", { method: "POST", body: {
+        kind: document.getElementById("aKind").value, label,
+        unit_code: document.getElementById("aUnit").value.trim() || null,
+        capacity_kw: Number(document.getElementById("aCap").value) || null,
+      }});
+      closeModal(); toast("已创建"); app.go("assets");
+    } catch (e) { toast(e.message, true); }
+  },
+  async inspForm() {
+    const assets = await api("/assets");
+    modal(`<div class="m-head"><h3>派巡检</h3></div>
+      <div class="m-body">
+        <div class="form-grid">
+          <label class="field"><span class="field-label">资产</span>
+            <select id="iAsset">${assets.items.map(a => `<option value="${a.asset_id}">${esc(a.label)}</option>`).join("")}</select></label>
+          <label class="field"><span class="field-label">计划时间</span>
+            <input id="iTime" type="datetime-local" /></label>
+        </div>
+        <label class="field" style="margin-top:var(--s3)">
+          <span class="field-label">检查项<span class="unit">用逗号分隔</span></span>
+          <input id="iItems" placeholder="例如：组件外观, 热斑, 接线盒" /></label>
+      </div>
+      <div class="m-foot"><button onclick="closeModal()">取消</button>
+        <button class="primary" onclick="app.inspCreate()">创建任务</button></div>`);
+  },
+  async inspCreate() {
+    const items = document.getElementById("iItems").value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+    if (!items.length) { toast("至少填一个检查项", true); return; }
+    try {
+      await api("/inspections", { method: "POST", body: {
+        asset_id: document.getElementById("iAsset").value,
+        scheduled_at: document.getElementById("iTime").value || new Date().toISOString().slice(0, 16),
+        items,
+      }});
+      closeModal(); toast("已创建"); app.go("assets");
+    } catch (e) { toast(e.message, true); }
+  },
+  async inspSubmit(id) {
+    const insp = (await api("/inspections")).items.find(i => i.inspection_id === id);
+    const items = insp.items || [];
+    const rows = items.map((it, idx) => [
+      { h: esc(it.name), cls: "strong" },
+      `<select id="r${idx}" aria-label="结果"><option value="ok">正常</option><option value="issue">有问题</option></select>`,
+      `<select id="s${idx}" aria-label="严重度"><option value="low">低</option><option value="medium" selected>中</option><option value="high">高</option></select>`,
+      `<input id="n${idx}" placeholder="说明" style="width:100%;min-width:120px" aria-label="说明" />`,
+    ]);
+    modal(`<div class="m-head"><h3>提交巡检结果</h3>
+        <div class="sub">标记「有问题」且严重度为高/中的项会自动生成缺陷</div></div>
+      <div class="m-body">
+        ${tbl([{ t: "检查项" }, { t: "结果" }, { t: "严重度" }, { t: "说明" }], rows, "没有检查项")}
+      </div>
+      <div class="m-foot"><button onclick="closeModal()">取消</button>
+        <button class="primary" onclick="app.inspDoSubmit('${id}', ${items.length})">提交</button></div>`);
+  },
+  async inspDoSubmit(id, n) {
+    const results = [];
+    for (let i = 0; i < n; i++) {
+      const tr = document.getElementById("r" + i).closest("tr");
+      results.push({ name: tr.querySelector("td").textContent.trim(), result: document.getElementById("r" + i).value,
+        severity: document.getElementById("s" + i).value, note: document.getElementById("n" + i).value });
+    }
+    try {
+      const d = await api(`/inspections/${id}/submit`, { method: "POST", body: { results } });
+      closeModal(); toast(`已提交，生成 ${d.defects.length} 条缺陷`); app.go("assets");
+    } catch (e) { toast(e.message, true); }
+  },
+  async closeDefect(id) {
+    noteDialog({
+      title: "消缺确认", desc: "消缺记录会进审计日志，请写清处置方式。",
+      label: "处置说明", placeholder: "例如：已更换接线盒并复测热成像正常",
+      confirmText: "确认消缺",
+      onSubmit: async note => {
+        await api(`/defects/${id}/close`, { method: "POST", body: { note } });
+        closeModal(); toast("已消缺"); app.go("assets");
+      },
+    });
+  },
+
+  /* ---------- 分流 ---------- */
+  async viewTriage(v) {
+    const list = (await api("/triage/decisions")).items;
+    const rows = list.map(d => [
+      { h: esc(d.unit_code), cls: "strong" },
+      { h: pct(d.deviation_ratio), cls: "num" },
+      badge("decision", d.status),
+      badge("safety", d.safety.status),
+      badge("confirm", d.confirm.status),
+      { h: `<button class="ghost" onclick="app.decisionDetail('${d.decision_id}')">查看</button>`, cls: "actions" },
+    ]);
+    v.innerHTML = `
+      ${pageHead("分流结论")}
+      <div class="stack">
+        ${can("triage:advise") ? `
+        <div class="card">
+          <div class="card-head"><h2>新建分流</h2>
+            <span class="count">输入一次偏差事实，系统给候选与证据，不直接下结论</span></div>
+          <div class="form-grid">
+            <label class="field"><span class="field-label">单元编号</span>
+              <input id="tUnit" placeholder="U-03" /></label>
+            <label class="field"><span class="field-label">实测发电量<span class="unit">kWh</span></span>
+              <input id="tActual" type="number" placeholder="必填" /></label>
+            <label class="field"><span class="field-label">理论发电量<span class="unit">kWh</span></span>
+              <input id="tTheo" type="number" placeholder="1000" /></label>
+            <label class="field"><span class="field-label">辐照<span class="unit">W/m²</span></span>
+              <input id="tIrr" type="number" placeholder="780" /></label>
+            <label class="field"><span class="field-label">距上次清洗<span class="unit">天</span></span>
+              <input id="tDays" type="number" placeholder="45" /></label>
+          </div>
+          <div class="checks">
+            <label class="check"><input type="checkbox" id="tShade"> 有遮挡台账记录</label>
+            <label class="check"><input type="checkbox" id="tBadData"> 数据质量异常</label>
+          </div>
+          <div class="form-actions"><button class="primary" onclick="app.triageCreate()">计算并落库</button></div>
+        </div>` : ""}
+        <div class="card">
+          <div class="card-head"><h2>结论列表</h2><span class="count">${list.length} 条</span></div>
+          ${tbl([{ t: "单元" }, { t: "偏差", cls: "num" }, { t: "状态" }, { t: "安全" }, { t: "确认" },
+                  { t: "操作", cls: "actions" }], rows, "还没有结论")}
+        </div>
+      </div>`;
+  },
+  async triageCreate() {
+    const body = {
+      unit_code: document.getElementById("tUnit").value.trim() || "U-03",
+      actual_kwh: Number(document.getElementById("tActual").value),
+      theoretical_kwh: Number(document.getElementById("tTheo").value) || 1000,
+      irradiance: Number(document.getElementById("tIrr").value) || 780,
+      alarms: [], days_since_cleaning: Number(document.getElementById("tDays").value) || null,
+      shading_logged: document.getElementById("tShade").checked,
+      data_quality_ok: !document.getElementById("tBadData").checked,
+    };
+    if (!body.actual_kwh) { toast("请填实测发电量", true); return; }
+    try {
+      const d = await api("/triage/decisions", { method: "POST", body });
+      toast("已落库 " + d.decision_id); app.decisionDetail(d.decision_id);
+    } catch (e) { toast(e.message, true); }
+  },
+  async decisionDetail(id) {
+    const d = await api("/triage/decisions/" + id);
+    const isSafety = ["safety_officer", "tenant_admin", "platform_admin"].includes(state.me.role);
+    const top = (d.candidates[0] || {}).type || "";
+    const confirmRole = { dust: "cleaning_dispatcher", curtailment: "asset_manager",
+      shading: "inspector", data_quality: "data_engineer", other: "asset_manager" }[top] || "asset_manager";
+    // 只给"对的人"看确认按钮：前端少误导，后端仍会强校验
+    const canConfirm = can("triage:confirm") && (state.me.role === confirmRole || state.me.role === "tenant_admin");
+    const canExport = can("decision:export") && (state.me.role !== "cleaning_dispatcher" || top === "dust");
+
+    const candRows = d.candidates.map(c => [
+      { h: esc(c.rank), cls: "num" },
+      { h: `<span class="strong">${esc(CAUSE_LABEL[c.type] || c.type)}</span>
+            <div class="muted">${esc(c.reason)}</div>`, cls: "strong" },
+      { h: confBar(c.confidence), cls: "num" },
+      { h: `${(c.evidence_ids || []).length ? `<div>${esc((c.evidence_ids || []).join("、"))}</div>` : ""}
+            ${(c.missing || []).length ? `<div class="muted">待补：${esc((c.missing || []).join("、"))}</div>` : ""}` },
+    ]);
+
+    modal(`
+      <div class="m-head">
+        <h3>结论 ${esc(d.unit_code)} · 偏差 ${pct(d.deviation_ratio)}</h3>
+        <div class="sub">${esc(d.decision_id)} · 阈值 ${esc(d.threshold_version)}</div>
+      </div>
+      <div class="m-body">
+        <div class="row" style="margin-bottom:var(--s4)">
+          ${badge("decision", d.status)}${badge("safety", d.safety.status)}${badge("confirm", d.confirm.status)}
+        </div>
+        ${tbl([{ t: "#", cls: "num" }, { t: "候选原因" }, { t: "置信度", cls: "num" }, { t: "证据 / 待补" }],
+              candRows, "没有候选原因")}
+        <div class="hint" style="margin-top:var(--s4)">
+          首位候选：${esc(CAUSE_LABEL[top] || top || "—")}，这类结论应由
+          <b>${esc(ROLE_LABEL[confirmRole] || confirmRole)}</b> 确认。
+          ${canConfirm || isSafety ? "" : "当前身份看不到对应按钮，是权限设计如此。"}
+        </div>
+      </div>
+      <div class="m-foot">
+        ${isSafety ? `<button class="sm" onclick="app.safetyAct('${id}','pass')">安全通过</button>
+          <button class="sm danger" onclick="app.safetyAct('${id}','block')">安全驳回</button>` : ""}
+        ${canConfirm ? `<button class="sm" onclick="app.confirmAct('${id}','confirm')">人工确认</button>
+          <button class="sm danger" onclick="app.confirmAct('${id}','reject')">否决</button>` : ""}
+        <span class="sp"></span>
+        ${canExport ? `<button class="primary" onclick="app.exportDecision('${id}')">导出草稿</button>` : ""}
+        <button onclick="closeModal()">关闭</button>
+      </div>`);
+  },
+  safetyAct(id, result) {
+    const pass = result === "pass";
+    noteDialog({
+      title: pass ? "安全审查通过" : "安全驳回",
+      desc: pass ? "只判红线，不判业务对错。" : "驳回后结论冻结，需重新发起分流。",
+      label: pass ? "审查意见" : "驳回理由",
+      placeholder: pass ? "例如：未触及安全红线，可进入业务确认" : "例如：缺少现场检测报告，不足以支撑该结论",
+      confirmText: pass ? "确认通过" : "确认驳回",
+      danger: !pass,
+      onSubmit: async note => {
+        await api(`/triage/decisions/${id}/safety`, { method: "POST", body: { result, note } });
+        closeModal(); toast("已记录"); app.decisionDetail(id);
+      },
+    });
+  },
+  confirmAct(id, action) {
+    const ok = action === "confirm";
+    noteDialog({
+      title: ok ? "人工确认" : "否决结论",
+      desc: ok ? "确认后该结论才允许导出。" : "否决后结论终止，需重新发起分流。",
+      label: ok ? "确认意见" : "否决理由",
+      placeholder: ok ? "例如：证据充分，同意按积灰处理" : "例如：清洗前后对比缺失，无法归因",
+      confirmText: ok ? "确认" : "确认否决",
+      danger: !ok,
+      onSubmit: async note => {
+        await api(`/triage/decisions/${id}/confirm`, { method: "POST", body: { action, note } });
+        closeModal(); toast("已记录"); app.decisionDetail(id);
+      },
+    });
+  },
+  async exportDecision(id) {
+    try {
+      const d = await api(`/triage/decisions/${id}/export`, { method: "POST", body: {} });
+      modal(`<div class="m-head"><h3>只读建议草稿</h3>
+          <div class="sub">${esc(d.filename)} · 未确认的结论无法导出</div></div>
+        <div class="m-body"><pre id="mdOut">${esc(d.content)}</pre></div>
+        <div class="m-foot"><span class="sp"></span>
+          <button onclick="navigator.clipboard.writeText(document.getElementById('mdOut').textContent);toast('已复制')">复制</button>
+          <button class="primary" onclick="app.download('${esc(d.filename)}')">下载 .md</button>
+          <button onclick="closeModal()">关闭</button></div>`);
+    } catch (e) { toast(e.message, true); }
+  },
+  download(name) {
+    const text = document.getElementById("mdOut").textContent;
+    const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    URL.revokeObjectURL(a.href);
+  },
+
+  /* ---------- 安全审查队列 ---------- */
+  async viewSafety(v) {
+    const list = (await api("/triage/decisions")).items
+      .filter(d => d.safety.status === "pending" && d.status === "pending_confirmation");
+    const rows = list.map(d => [
+      { h: esc(d.unit_code), cls: "strong" },
+      esc(CAUSE_LABEL[(d.candidates[0] || {}).type] || (d.candidates[0] || {}).type || "—"),
+      { h: pct(d.deviation_ratio), cls: "num" },
+      { h: `<button class="ghost" onclick="app.decisionDetail('${d.decision_id}')">审查</button>`, cls: "actions" },
+    ]);
+    v.innerHTML = `
+      ${pageHead("安全审查", "安全审查只判红线，不判业务对错；驳回后结论冻结，需重新发起")}
+      <div class="card">
+        <div class="card-head"><h2>待安全审查</h2><span class="count">${list.length} 条</span></div>
+        ${tbl([{ t: "单元" }, { t: "首位候选" }, { t: "偏差", cls: "num" }, { t: "操作", cls: "actions" }], rows, "队列为空")}
+      </div>`;
+  },
+
+  /* ---------- 审计 ---------- */
+  async viewAudit(v) {
+    const d = await api("/audit?limit=50");
+    const rows = d.items.map(x => [
+      { h: fmtTime(x.created_at), cls: "muted" },
+      { h: esc(ACTION_LABEL[x.action] || x.action), cls: "strong" },
+      { h: `${esc(OBJECT_LABEL[x.object_type] || x.object_type)} <span class="muted">${esc((x.object_id || "").slice(0, 18))}</span>` },
+      { h: esc(ROLE_LABEL[x.actor_role] || x.actor_role) },
+    ]);
+    v.innerHTML = `
+      ${pageHead("审计", `最近 ${d.count} 条 · 覆盖登录、知识入库、分流、审查、确认与导出`)}
+      <div class="card">
+        ${tbl([{ t: "时间" }, { t: "动作" }, { t: "对象" }, { t: "操作人" }], rows, "暂无记录", { scroll: true })}
+      </div>`;
+  },
+
+  /* ---------- 指标口径 ---------- */
+  async viewMetrics(v) {
+    const d = await api("/metrics/summary");
+    const rows = d.items.map(m => [
+      { h: esc(m.code), cls: "strong" },
+      esc(m.name),
+      { h: `${esc(m.numerator)} / ${esc(m.denominator)}`, cls: "muted" },
+      { h: esc(m.window), cls: "muted" },
+      { h: esc(m.source), cls: "muted" },
+      { h: esc(m.owner), cls: "muted" },
+      badge("metric", m.status),
+    ]);
+    v.innerHTML = `
+      ${pageHead("指标口径", null,
+        `<span class="badge ${d.collected === d.total ? "ok" : "warn"}">${ICON.clock}<span>${d.collected}/${d.total} 已采集</span></span>`)}
+      <div class="stack">
+        <div class="card">
+          <div class="card-head"><h2>T/R/C 指标口径</h2></div>
+          <div class="hint" style="margin-bottom:var(--s3)">${esc(d.note)}</div>
+          ${tbl([{ t: "编码" }, { t: "指标" }, { t: "分子 / 分母" }, { t: "时间窗" }, { t: "来源" },
+                  { t: "责任人" }, { t: "状态" }], rows, "暂无指标", { scroll: true })}
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>说明</h2></div>
+          <div class="hint">这 12 项是验收口径，不是拍出来的成绩；没有按最近一次事件回填前，全部标「待采集」，
+            不能进验收、也不能对外引用。回填入口是 <code>POST /metrics/{code}/collect</code>（下一阶段开放界面）。</div>
+        </div>
+      </div>`;
+  },
+
+  /* ---------- 用户管理 ---------- */
+  async viewUsers(v) {
+    const d = await api("/admin/users");
+    const roles = ["viewer", "finance_manager", "inspector", "cleaning_dispatcher", "data_engineer",
+                   "safety_officer", "asset_manager", "tenant_admin", "platform_admin"];
+    const rows = d.items.map(u => [
+      { h: `${esc(u.name)}<div class="muted">${esc(u.user_id)}</div>`, cls: "strong" },
+      esc(ROLE_LABEL[u.role] || u.role),
+      { h: esc(u.tier) },
+      badge("user", u.status),
+      { h: `<div class="row">
+              <button class="ghost" onclick="app.changeRole('${u.user_id}','${u.role}','${esc(u.name)}')">改角色</button>
+              <button class="ghost" onclick="app.toggleUser('${u.user_id}','${u.status}','${esc(u.name)}')">${u.status === "active" ? "停用" : "启用"}</button>
+            </div>`, cls: "actions" },
+    ]);
+    v.innerHTML = `
+      ${pageHead("用户管理")}
+      <div class="stack">
+        <div class="card">
+          <div class="card-head"><h2>租户用户</h2><span class="count">${d.count} 人</span></div>
+          ${tbl([{ t: "姓名" }, { t: "角色" }, { t: "层级" }, { t: "状态" }, { t: "操作", cls: "actions" }], rows, "暂无用户")}
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>新建用户</h2><span class="count">API Key 只显示一次，请当场保存</span></div>
+          <div class="form-grid">
+            <label class="field"><span class="field-label">姓名</span>
+              <input id="uName" placeholder="至少 2 个字" /></label>
+            <label class="field"><span class="field-label">角色</span>
+              <select id="uRole">${roles.map(r => `<option value="${r}">${esc(ROLE_LABEL[r] || r)}</option>`).join("")}</select></label>
+          </div>
+          <div class="form-actions"><button class="primary" onclick="app.createUser()">创建并生成 Key</button></div>
+        </div>
+      </div>`;
+  },
+  async createUser() {
+    const name = document.getElementById("uName").value.trim();
+    if (name.length < 2) { toast("姓名至少 2 个字", true); return; }
+    try {
+      const d = await api("/admin/users", { method: "POST", body: { name, role: document.getElementById("uRole").value } });
+      modal(`<div class="m-head"><h3>用户已创建</h3>
+          <div class="sub">${esc(name)} · ${esc(ROLE_LABEL[d.role] || d.role)}</div></div>
+        <div class="m-body">
+          <div class="hint" style="margin-bottom:var(--s2)">API Key 只显示这一次，关闭后无法再查看：</div>
+          <pre>${esc(d.api_key)}</pre>
+        </div>
+        <div class="m-foot"><span class="sp"></span>
+          <button onclick="navigator.clipboard.writeText('${esc(d.api_key)}');toast('已复制')">复制</button>
+          <button class="primary" onclick="closeModal();app.go('users')">我已保存</button></div>`);
+    } catch (e) { toast(e.message, true); }
+  },
+  toggleUser(userId, status, name) {
+    const disabling = status === "active";
+    noteDialog({
+      title: disabling ? `停用 ${name}` : `启用 ${name}`,
+      desc: disabling ? "停用后该账号的 Key 立即失效，已有会话也会被拒。" : "启用后该账号可重新登录。",
+      label: disabling ? "停用原因" : "启用说明",
+      placeholder: disabling ? "例如：岗位调整，暂停访问" : "例如：恢复岗位权限",
+      confirmText: disabling ? "确认停用" : "确认启用",
+      danger: disabling,
+      onSubmit: async () => {
+        await api(`/admin/users/${userId}`, { method: "PATCH", body: { status: disabling ? "disabled" : "active" } });
+        closeModal(); toast("已更新"); app.go("users");
+      },
+    });
+  },
+  changeRole(userId, current, name) {
+    const roles = ["viewer", "finance_manager", "inspector", "cleaning_dispatcher", "data_engineer",
+                   "safety_officer", "asset_manager", "tenant_admin"];
+    modal(`<div class="m-head"><h3>修改角色</h3><div class="sub">${esc(name)} · 当前 ${esc(ROLE_LABEL[current] || current)}</div></div>
+      <div class="m-body">
+        <label class="field"><span class="field-label">新角色</span>
+          <select id="newRole">${roles.map(r =>
+            `<option value="${r}"${r === current ? " selected" : ""}>${esc(ROLE_LABEL[r] || r)}</option>`).join("")}</select></label>
+        <div class="hint" style="margin-top:var(--s3)">角色决定可用的功能入口与可确认的结论类型，修改会记入审计。</div>
+      </div>
+      <div class="m-foot"><button onclick="closeModal()">取消</button>
+        <button class="primary" onclick="app.doChangeRole('${userId}')">保存</button></div>`);
+  },
+  async doChangeRole(userId) {
+    const role = document.getElementById("newRole").value;
+    try { await api(`/admin/users/${userId}`, { method: "PATCH", body: { role } }); closeModal(); toast("已更新"); app.go("users"); }
+    catch (e) { toast(e.message, true); }
+  },
+
+  /* ---------- 文档详情 ---------- */
+  async docDetail(docId) {
+    try {
+      const d = await api("/knowledge/docs/" + docId);
+      const chunks = (d.chunks || []).map((c, i) =>
+        `<div class="doc-chunk"><div class="idx">第 ${i + 1} 块</div>${esc(c.content)}</div>`).join("");
+      modal(`<div class="m-head"><h3>${esc(d.title)}</h3>
+          <div class="sub">${esc(DOC_TYPE_LABEL[d.doc_type] || d.doc_type)} · 来源 ${esc(d.source)} · 版本 ${esc(d.version)}</div></div>
+        <div class="m-body">${chunks || '<div class="empty">没有内容</div>'}</div>
+        <div class="m-foot"><button class="primary" onclick="closeModal()">关闭</button></div>`);
+    } catch (e) { toast(e.message, true); }
+  },
+
+  /* 图谱页只认 ?api_key=（浏览器无法自定义请求头），所以必须传 api_key 而不是 token。 */
+  openGraph() {
+    if (!state.apiKey) { toast("当前会话没有 API Key，无法打开图谱", true); return; }
+    window.open("/wiki/view?api_key=" + encodeURIComponent(state.apiKey), "_blank");
+  },
+};
+
+/* ===== 角色化工作台（覆盖默认概览）=====
+   每个岗位进来先看到自己该处理的事，而不是同一张通用首页。 */
+app.viewOverview = async function (v) {
+  const safe = async (fn, fallback) => { try { return await fn(); } catch (e) { return fallback; } };
+
+  const h = await safe(() => api("/health"), null);
+  const decisions = can("triage:advise") ? (await safe(() => api("/triage/decisions"), { items: [] })).items : [];
+  const assetData = can("asset:read") ? await safe(() => api("/assets"), { items: [], count: 0 }) : { items: [], count: 0 };
+  const inspections = can("asset:read") ? (await safe(() => api("/inspections"), { items: [] })).items : [];
+  const defects = can("asset:read") ? (await safe(() => api("/defects"), { items: [] })).items : [];
+  const docData = can("knowledge:read") ? await safe(() => api("/knowledge/docs"), { items: [], count: 0 }) : { items: [], count: 0 };
+  const runs = can("agent:ask") ? (await safe(() => api("/agent/runs?limit=5"), { items: [] })).items : [];
+  const userData = can("admin:users") ? await safe(() => api("/admin/users"), { items: [], count: 0 }) : { items: [], count: 0 };
+  const metrics = can("metrics:read") ? await safe(() => api("/metrics/summary"), null) : null;
+
+  const pending = decisions.filter(d => d.status === "pending_confirmation");
+  const confirmed = decisions.filter(d => d.status === "confirmed");
+  const toReview = pending.filter(d => d.safety.status === "pending");
+  const dust = decisions.filter(d => ((d.candidates || [])[0] || {}).type === "dust");
+  const planned = inspections.filter(i => i.status === "planned");
+  const openDefects = defects.filter(d => d.status === "open");
+  const collected = metrics ? metrics.collected : 0;
+
+  const tag = (text, kind) => `<span class="tag ${kind || ""}">${esc(text)}</span>`;
+  const statusTag = s => s === "confirmed" ? tag("已确认", "ok")
+    : s === "pending_confirmation" ? tag("待确认", "warn")
+    : s === "safety_blocked" ? tag("安全驳回", "err")
+    : s === "rejected" ? tag("已否决", "err") : tag(s);
+
+  const decisionTable = (rows, empty) => rows.length ? `
+    <table><thead><tr><th>单元</th><th>首位候选</th><th>偏差</th><th>状态</th><th></th></tr></thead><tbody>
+    ${rows.slice(0, 6).map(d => `<tr>
+      <td><b>${esc(d.unit_code)}</b></td>
+      <td>${esc(((d.candidates || [])[0] || {}).type || "-")}</td>
+      <td>${((d.deviation_ratio || 0) * 100).toFixed(1)}%</td>
+      <td>${statusTag(d.status)}</td>
+      <td><button onclick="app.decisionDetail('${d.decision_id}')">查看</button></td>
+    </tr>`).join("")}</tbody></table>` : `<div class="empty">${empty}</div>`;
+
+  const inspectionTable = () => {
+    if (!inspections.length) return '<div class="empty">暂无巡检任务，去「资产巡检」派一单。</div>';
+    return `<table><thead><tr><th>资产</th><th>计划时间</th><th>状态</th></tr></thead><tbody>
+      ${inspections.slice(0, 6).map(i => `<tr>
+        <td>${esc((assetData.items.find(a => a.asset_id === i.asset_id) || {}).label || i.asset_id)}</td>
+        <td>${esc(i.scheduled_at)}</td><td>${tag(i.status, i.status === "submitted" ? "ok" : "warn")}</td>
+      </tr>`).join("")}</tbody></table>`;
+  };
+
+  const defectTable = () => openDefects.length ? `
+    <table><thead><tr><th>检查项</th><th>严重度</th><th>状态</th></tr></thead><tbody>
+    ${openDefects.slice(0, 6).map(d => `<tr><td>${esc(d.item_name)}</td>
+      <td>${tag(d.severity, d.severity === "high" ? "err" : "warn")}</td>
+      <td>${tag("待消缺", "err")}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">没有待消缺缺陷。</div>';
+
+  const docTable = () => docData.items.length ? `
+    <table><thead><tr><th>文档</th><th>类型</th><th>来源</th></tr></thead><tbody>
+    ${docData.items.slice(0, 6).map(d => `<tr><td>${esc(d.title)}</td>
+      <td>${tag(d.doc_type)}</td><td class="muted">${esc(d.source)}</td></tr>`).join("")}</tbody></table>`
+    : '<div class="empty">知识库还是空的。</div>';
+
+  const runTable = () => runs.length ? `
+    <table><thead><tr><th>问题</th><th>耗时</th><th>模式</th></tr></thead><tbody>
+    ${runs.map(r => `<tr><td>${esc(r.question)}</td><td>${r.latency_ms ? (r.latency_ms / 1000).toFixed(1) + "s" : "-"}</td>
+      <td>${r.degraded ? tag("检索摘录", "warn") : tag("模型回答", "ok")}</td></tr>`).join("")}</tbody></table>`
+    : '<div class="empty">还没有问答记录，去「知识问答」问一句。</div>';
+
+  const userTable = () => userData.items.length ? `
+    <table><thead><tr><th>姓名</th><th>角色</th><th>状态</th></tr></thead><tbody>
+    ${userData.items.slice(0, 6).map(u => `<tr><td>${esc(u.name)}</td>
+      <td>${ROLE_LABEL[u.role] || esc(u.role)}</td>
+      <td>${tag(u.status, u.status === "active" ? "ok" : "err")}</td></tr>`).join("")}</tbody></table>`
+    : '<div class="empty">暂无用户。</div>';
+
+  const metricTable = () => metrics ? `
+    <table><thead><tr><th>编码</th><th>指标</th><th>状态</th></tr></thead><tbody>
+    ${metrics.items.slice(0, 6).map(m => `<tr><td><b>${esc(m.code)}</b></td><td>${esc(m.name)}</td>
+      <td>${tag("待采集", "warn")}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">无指标权限。</div>';
+
+  const HOME = {
+    asset_manager: { tagline: "确认与决策", desc: "你负责确认/否决分流结论、划定试点范围，并导出只读建议。",
+      kpis: [["待确认结论", pending.length], ["已确认", confirmed.length], ["候选总数", decisions.length], ["资产节点", assetData.count]],
+      list: () => decisionTable(pending, "当前没有待确认结论。"),
+      actions: [["发起分流", "triage"], ["指标口径", "metrics"], ["看资产", "assets"]] },
+    safety_officer: { tagline: "安全卡点", desc: "你只判红线，不判业务对错；驳回即冻结，结论不得导出。",
+      kpis: [["待安全审查", toReview.length], ["安全通过", pending.filter(d => d.safety.status === "pass").length],
+             ["安全驳回", decisions.filter(d => d.safety.status === "block").length], ["你的权限", state.me.caps.length]],
+      list: () => decisionTable(toReview, "审查队列已清空。"),
+      actions: [["去审查队列", "safety"], ["审计日志", "audit"]] },
+    cleaning_dispatcher: { tagline: "清洗执行", desc: "你确认积灰类结论并给排期草案；限功率类不归你确认。",
+      kpis: [["积灰候选", dust.length], ["待你确认", dust.filter(d => d.status === "pending_confirmation").length],
+             ["已确认", dust.filter(d => d.status === "confirmed").length], ["资产节点", assetData.count]],
+      list: () => decisionTable(dust, "暂无积灰类候选。"),
+      actions: [["看积灰结论", "triage"], ["知识库", "knowledge"]] },
+    inspector: { tagline: "现场取证", desc: "你负责任务执行、现场证据与缺陷消缺；结论由其他岗位确认。",
+      kpis: [["待执行巡检", planned.length], ["待消缺缺陷", openDefects.length],
+             ["巡检总数", inspections.length], ["资产节点", assetData.count]],
+      list: () => inspectionTable() + defectTable(),
+      actions: [["去巡检", "assets"], ["提交知识", "knowledge"]] },
+    data_engineer: { tagline: "数据与知识", desc: "你管数据源、口径、质量标记与知识库，不改业务结论。",
+      kpis: [["知识文档", docData.count], ["资产节点", assetData.count], ["近期问答", runs.length],
+             ["模型", h && h.model_enabled ? "已启用" : "未启用"]],
+      list: () => docTable() + runTable(),
+      actions: [["知识库", "knowledge"], ["资产台账", "assets"], ["问一问", "qa"]] },
+    finance_manager: { tagline: "口径与成本", desc: "你只看成本口径与汇总指标，不接触组件级明细与业务操作。",
+      kpis: [["指标项", metrics ? metrics.total : 12], ["已采集", collected],
+             ["待采集", (metrics ? metrics.total : 12) - collected], ["口径版本", h ? h.threshold_version : "-"]],
+      list: () => metricTable(),
+      actions: [["指标口径", "metrics"]] },
+    tenant_admin: { tagline: "租户管理", desc: "你管人、管知识、看审计，也可以走完整业务链路。",
+      kpis: [["用户数", userData.count], ["待确认", pending.length], ["知识文档", docData.count], ["资产节点", assetData.count]],
+      list: () => userTable() + decisionTable(pending, "没有待确认结论。"),
+      actions: [["用户管理", "users"], ["审计", "audit"], ["指标", "metrics"]] },
+    platform_admin: { tagline: "平台管理", desc: "你跨租户管理租户与用户，不代业务角色确认结论。",
+      kpis: [["用户数", userData.count], ["待确认", pending.length], ["知识文档", docData.count], ["资产节点", assetData.count]],
+      list: () => userTable(),
+      actions: [["用户管理", "users"], ["审计", "audit"]] },
+    viewer: { tagline: "只读浏览", desc: "你可以查知识、看图谱、做问答，不能修改任何业务数据。",
+      kpis: [["知识文档", docData.count], ["资产节点", assetData.count], ["问答记录", runs.length], ["你的权限", state.me.caps.length]],
+      list: () => docTable(),
+      actions: [["知识问答", "qa"], ["知识库", "knowledge"]] },
+  };
+
+  const cfg = HOME[state.me.role] || HOME.viewer;
+  const caps = state.me.caps.map(c => `<span class="tag">${CAP_LABEL[c] || c}</span>`).join("");
+
+  v.innerHTML = `
+    <div class="card hero">
+      <h2>${esc(state.me.name)}</h2>
+      <p>${esc(cfg.desc)}</p>
+      <div class="row" style="margin-top:12px">
+        <span class="tag">${ROLE_LABEL[state.me.role] || state.me.role}</span>
+        <span class="tag">${esc(cfg.tagline)}</span>
+        <span class="tag">阈值 ${esc(h ? h.threshold_version : "-")}</span>
+        <span class="tag">模型 ${h && h.model_enabled ? "已启用" : "未启用"}</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      ${cfg.kpis.map(([k, val]) => `<div class="card"><div class="muted">${esc(k)}</div>
+        <div class="kpi">${esc(val)}</div></div>`).join("")}
+    </div>
+
+    <div class="card">
+      <div class="row"><b>${esc(cfg.tagline)} · 待办</b><span class="sp"></span>
+        ${cfg.actions.map(([label, tab]) => `<button class="${label.includes("发起") || label.includes("去") ? "primary" : ""}"
+          onclick="app.go('${tab}')">${esc(label)}</button>`).join("")}</div>
+      <div style="margin-top:12px">${cfg.list()}</div>
+    </div>
+
+    <div class="card">
+      <b>你的权限</b>
+      <div class="caps" style="margin-top:10px">${caps}</div>
+      <div class="muted" style="margin-top:8px">没有的入口不会显示；直接调接口也会被后端 403 拦下。</div>
+    </div>`;
+};
+
+app.boot();
+</script>
+</body>
+</html>

@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -57,6 +57,12 @@ class ModelCfg(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    # remote = 调外部 OpenAI 兼容接口；local = 进程内加载 transformers 模型（ModelScope Studio 用）
+    provider: Literal["remote", "local"] = "remote"
+    local_model: str = "Qwen/Qwen2.5-0.5B-Instruct"
+    local_device: str = "cpu"
+    local_max_new_tokens: int = Field(default=512, ge=32, le=2048)
+
     base_url: str = ""
     api_key: str = ""
     model: str = ""
@@ -75,7 +81,9 @@ class ModelCfg(BaseModel):
 
     @property
     def chat_enabled(self) -> bool:
-        """三项齐全才认为可用；缺一项都视为关闭，避免半配置状态。"""
+        """local 模式看模型名；remote 模式三项齐全才认为可用。"""
+        if self.provider == "local":
+            return bool(self.local_model)
         return bool(self.base_url and self.api_key and self.model)
 
     @property

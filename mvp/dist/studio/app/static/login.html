@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>登录 · 晨曦光伏分流控制台</title>
+<style>
+  /* 与控制台共用同一套令牌；文字色最浅为 --muted（白底 5.18:1，过 AA） */
+  :root{
+    --bg:#F4F6F3; --surface:#FFFFFF; --surface-2:#FAFBF9;
+    --line:#E3E8E0; --line-strong:#CDD6CA;
+    --ink:#1B241A; --ink-2:#3E4A3B; --muted:#667060;
+    --accent:#2D654F; --accent-strong:#23503E; --accent-soft:#EAF1EC;
+    --danger:#A63A2B;
+    --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+    --f-h1:20px; --f-h2:15px; --f-body:14px; --f-sm:13px; --f-xs:12px;
+    --r:8px; --r-lg:12px;
+    --shadow:0 1px 2px rgba(27,36,26,.06);
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;min-height:100vh;display:flex;background:var(--bg);color:var(--ink);
+       font:var(--f-body)/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  /* 左侧品牌面板 */
+  .brand{flex:1;background:linear-gradient(160deg,#1B3528,#2D654F 62%,#3B7459);color:#fff;
+         padding:56px 48px;display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+  .brand h1{font-size:28px;margin:0 0 var(--s3);letter-spacing:.5px;font-weight:600;line-height:1.3}
+  .brand p{color:#D5E6DB;margin:0;max-width:440px;font-size:var(--f-body)}
+  .brand ul{margin:var(--s5) 0 0;padding:0;list-style:none;color:#E4EFE8;font-size:var(--f-sm)}
+  .brand li{position:relative;padding-left:22px;margin:10px 0}
+  .brand li::before{content:"";position:absolute;left:0;top:8px;width:8px;height:8px;border-radius:2px;
+                    background:#8FC0A6}
+  .brand .meta{font-size:var(--f-xs);color:#B9D3C4}
+
+  /* 右侧表单面板 */
+  .panel{width:540px;max-width:100%;padding:48px 40px;display:flex;flex-direction:column;
+         justify-content:center;background:var(--surface)}
+  h2{font-size:var(--f-h1);margin:0 0 var(--s1);font-weight:600}
+  .sub{color:var(--muted);font-size:var(--f-sm);margin-bottom:var(--s5)}
+  .field{display:flex;flex-direction:column;gap:6px;margin-bottom:var(--s4)}
+  .field-label{font-size:var(--f-sm);color:var(--ink-2);font-weight:500}
+  input{width:100%;padding:9px var(--s3);border:1px solid var(--line-strong);border-radius:var(--r);
+        font:inherit;background:var(--surface);min-height:40px}
+  input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+  #btn{width:100%;min-height:44px;border:1px solid var(--accent);border-radius:var(--r);
+       background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer;
+       display:flex;align-items:center;justify-content:center;transition:background .12s}
+  #btn:hover{background:var(--accent-strong);border-color:var(--accent-strong)}
+  #btn:disabled{opacity:.6;cursor:not-allowed}
+  .err{color:var(--danger);font-size:var(--f-sm);margin-top:var(--s3);min-height:20px}
+
+  /* 演示账号 */
+  .demo{margin-top:var(--s5);border-top:1px solid var(--line);padding-top:var(--s5)}
+  .demo-head{display:flex;align-items:baseline;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s3)}
+  .demo-head b{font-size:var(--f-h2);font-weight:600}
+  .demo-head span{font-size:var(--f-xs);color:var(--muted)}
+  .accounts{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
+  .acct{display:flex;gap:10px;align-items:flex-start;text-align:left;background:var(--surface);
+        border:1px solid var(--line);border-radius:var(--r-lg);padding:10px var(--s3);cursor:pointer;
+        transition:border-color .12s,background .12s,transform .12s;width:100%;min-height:0}
+  .acct:hover{border-color:var(--accent);background:var(--surface-2);transform:translateY(-1px)}
+  .acct:active{transform:none}
+  .avatar{width:32px;height:32px;flex:none;border-radius:var(--r);background:var(--accent-soft);
+          color:var(--accent);display:flex;align-items:center;justify-content:center;
+          font-weight:700;font-size:var(--f-sm)}
+  .acct .role{font-size:var(--f-sm);font-weight:600;line-height:1.3;display:block}
+  .acct .user{font-size:var(--f-xs);color:var(--muted);font-family:Consolas,"SF Mono",monospace;
+              display:block;margin-top:1px}
+  .acct .desc{font-size:var(--f-xs);color:var(--muted);line-height:1.4;display:block;margin-top:2px}
+  .note{margin-top:var(--s4);font-size:var(--f-xs);color:var(--muted);line-height:1.5}
+
+  @media(max-width:960px){
+    .brand{display:none}
+    .panel{width:100%;padding:var(--s6) var(--s5);justify-content:flex-start}
+    body{background:var(--surface)}
+  }
+  @media(max-width:520px){
+    .panel{padding:var(--s5) var(--s4)}
+    .accounts{grid-template-columns:1fr}
+    input{font-size:16px;min-height:44px}
+    .acct{padding:var(--s3)}
+  }
+  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<style>
+  /* 2026-12 视觉更新：绿色 → 蓝色，整体放大一档，卡片更易点 */
+  :root{
+    --bg:#F2F5FB; --surface:#FFFFFF; --surface-2:#F7F9FD;
+    --line:#E2E8F3; --line-strong:#CBD8EA;
+    --ink:#0F172A; --ink-2:#334155; --muted:#5B6B82;
+    --accent:#2563EB; --accent-strong:#1D4ED8; --accent-soft:#EAF1FE;
+    --f-h1:26px; --f-h2:17px; --f-body:15.5px; --f-sm:14.5px; --f-xs:13px;
+    --r:10px; --r-lg:14px; --s5:28px;
+  }
+  .brand{background:linear-gradient(160deg,#1E3A8A,#2563EB 62%,#3B82F6)}
+  .brand p{color:#DBEAFE}
+  .brand ul{color:#E0ECFF}
+  .brand li::before{background:#93C5FD}
+  .brand .meta{color:#BFDBFE}
+  .panel{width:620px;padding:56px 48px}
+  input{min-height:48px;padding:12px 14px;font-size:15.5px}
+  #btn{padding:14px;font-size:16px;font-weight:700;border-radius:12px;
+       box-shadow:0 8px 20px rgba(37,99,235,.25)}
+  .accounts{gap:12px}
+  .acct{padding:12px 14px;border-radius:12px}
+  .avatar{width:38px;height:38px;font-size:15px}
+  .acct .role{font-size:15px}
+  .acct .desc{font-size:12.5px}
+</style>
+</head>
+<body>
+  <section class="brand">
+    <div>
+      <h1>晨曦光伏 · 分流控制台</h1>
+      <p>只读核对 · 证据可追溯 · 人工交接。合成训练数据，不接生产系统。</p>
+      <ul>
+        <li>不同岗位登录后，功能与待办不同</li>
+        <li>安全审查与人工确认是两道独立卡点</li>
+        <li>结论必须挂证据，未确认不得导出</li>
+      </ul>
+    </div>
+    <div class="meta">energy-solar · v1.0 · 2026-12</div>
+  </section>
+
+  <section class="panel">
+    <h2>登录</h2>
+    <div class="sub">输入账号，或直接点下面的岗位卡片一键登录</div>
+
+    <label class="field" for="u">
+      <span class="field-label">用户名</span>
+      <input id="u" autocomplete="username" placeholder="例如 asset" />
+    </label>
+    <label class="field" for="p">
+      <span class="field-label">口令</span>
+      <input id="p" type="password" autocomplete="current-password" placeholder="演示口令 demo1234" />
+    </label>
+    <button id="btn" type="button" onclick="doLogin()">登录</button>
+    <div class="err" id="err" role="alert"></div>
+
+    <div class="demo">
+      <div class="demo-head"><b>一键登录（演示）</b><span>点卡片直接进入对应岗位，口令均为 demo1234</span></div>
+      <div class="accounts" id="accounts"></div>
+      <div class="note">生产环境请接入企业身份源并移除演示账号；本页仅用于合成案例演示。</div>
+    </div>
+  </section>
+
+<script>
+const DEMO = [
+  ["asset", "资产经理", "全站结论 · 确认 / 导出", "资", "sk_asset_demo"],
+  ["engineer", "数据工程师", "知识库 · 资产台账", "数", "sk_engineer_demo"],
+  ["inspector", "巡检员", "巡检 · 缺陷消缺", "巡", "sk_inspector_demo"],
+  ["clean", "清洗调度", "清洗候选 · 排期", "洗", "sk_clean_demo"],
+  ["safety", "安全专员", "安全审查 · 审计", "安", "sk_safety_demo"],
+  ["finance", "财务经理", "只读汇总（无业务写入）", "财", "sk_finance_demo"],
+  ["admin", "租户管理员", "用户管理 · 全部业务", "管", "sk_admin_demo"],
+  ["platform", "平台管理员", "跨租户", "平", "sk_platform_demo"],
+  ["viewer", "只读访客", "知识 · 问答 · 图谱", "访", "sk_viewer_demo"],
+];
+const KEY_OF = Object.fromEntries(DEMO.map(([u, , , , k]) => [u, k]));
+
+const accounts = document.getElementById("accounts");
+DEMO.forEach(([user, role, desc, initial]) => {
+  const b = document.createElement("button");
+  b.className = "acct";
+  b.type = "button";
+  b.title = `点击以 ${user} 登录`;
+  b.innerHTML = `<span class="avatar" aria-hidden="true">${initial}</span>
+    <span><span class="role">${role}</span><span class="user">${user}</span>
+    <span class="desc">${desc}</span></span>`;
+  b.onclick = () => quickLogin(user);
+  accounts.appendChild(b);
+});
+
+// 记住上次登录账号，减少重复输入
+const last = localStorage.getItem("solar_last_user");
+if (last) document.getElementById("u").value = last;
+
+function quickLogin(user) {
+  document.getElementById("u").value = user;
+  document.getElementById("p").value = "demo1234";
+  doLogin();
+}
+
+async function doLogin() {
+  const err = document.getElementById("err");
+  const btn = document.getElementById("btn");
+  err.textContent = "";
+  const username = document.getElementById("u").value.trim();
+  const password = document.getElementById("p").value;
+  if (!username || !password) { err.textContent = "请填写用户名和口令"; return; }
+  btn.disabled = true;
+  btn.textContent = "登录中…";
+  try {
+    const res = await fetch("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+    const body = await res.json();
+    if (!body.ok) { err.textContent = body.error.msg; return; }
+    localStorage.setItem("solar_token", body.data.token);
+    // 同时保存 API Key：线上代理网关会改写 Authorization 头，会话令牌兜底失效时
+    // 控制台可以用 api_key 完成鉴权（后端已支持令牌失败后回退到 API Key）。
+    localStorage.setItem("solar_api_key", KEY_OF[username] || "");
+    localStorage.setItem("solar_user", JSON.stringify(body.data.user));
+    localStorage.setItem("solar_last_user", username);
+    location.href = "/console";
+  } catch (e) {
+    err.textContent = "网络错误，请稍后重试";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "登录";
+  }
+}
+document.getElementById("p").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
+document.getElementById("u").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("p").focus(); });
+</script>
+</body>
+</html>

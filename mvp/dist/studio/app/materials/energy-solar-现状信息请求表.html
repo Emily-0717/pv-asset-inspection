@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><base href="http://3000-dae20da90a9d4bca844fc610373885fc.e2b.ap-beijing.sandbox.cloudstudio.club/"><title>现状信息请求表</title><style>body{font:16px/1.65 system-ui;max-width:1100px;margin:32px auto;padding:0 20px;color:#172b40}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccd6e0;padding:8px;text-align:left;vertical-align:top}</style><h1>现状信息请求表</h1><h3>晨曦光伏 · 晴天发电少，天气不是原因</h3>
+   <p>汇总数据用于复算。业务记录用于对照来源、编号和时间。所有下载均为合成演练材料，企业原始资料待索取。</p>
+   <p><a class="secondary" data-discovery-download href="/api/discovery-sample?caseId=energy-solar" download>下载汇总数据（CSV）</a></p>
+ <p><a class="secondary" href="/api/discovery-source?caseId=energy-solar&amp;asset=policy-original" download>下载公司级模拟制度原文（HTML）</a></p>
+ <p><a href="/api/discovery-source?caseId=energy-solar&amp;asset=company-access" download>下载公司身份授权台账（HTML）</a> · <a href="/api/discovery-source?caseId=energy-solar&amp;asset=company-rules" download>下载公司有效规则目录（HTML）</a></p>
+ 
+ <table><thead><tr><th>核对内容</th><th>向谁确认</th><th>应核对的字段</th><th>演练资料</th></tr></thead><tbody><tr><td>经营目标与考核口径</td><td>业务结果负责人</td><td>本期目标、实际值、差距、负责人与优先级</td><td><a href="/api/discovery-source?caseId=energy-solar&amp;row=1" download>下载经营目标与考核口径（HTML）</a></td></tr><tr><td>辐照</td><td>清洗调度员</td><td>业务编号、状态、责任岗、时间和原件位置</td><td><a href="/api/discovery-source?caseId=energy-solar&amp;row=2" download>下载辐照（HTML）</a></td></tr><tr><td>逆变器状态</td><td>清洗调度员</td><td>业务编号、状态、责任岗、时间和原件位置</td><td><a href="/api/discovery-source?caseId=energy-solar&amp;row=3" download>下载逆变器状态（HTML）</a></td></tr><tr><td>清洗记录和限发指令</td><td>清洗调度员</td><td>业务编号、状态、责任岗、时间和原件位置</td><td><a href="/api/discovery-source?caseId=energy-solar&amp;row=4" download>下载清洗记录和限发指令（HTML）</a></td></tr><tr><td>事件发生时有效的规则</td><td>规则维护人</td><td>适用条件、生效日期、例外条款和变更记录</td><td><a href="/api/discovery-source?caseId=energy-solar&amp;row=5" download>下载事件发生时有效的规则（HTML）</a></td></tr><tr><td>基线明细与复核底稿</td><td>报表负责人及复核人</td><td>原始计数、分子分母、起止事件、排除项、缺失项和复核记录</td><td><a href="/api/discovery-source?caseId=energy-solar&amp;row=6" download>下载基线明细与复核底稿（CSV）</a></td></tr></tbody></table><p>本案关联与核验字段：设备ID、位置、事件ID、采样/接收时间、读数与单位、规则版本、处理状态。</p>
+   <h3>用下载样本做业务挖掘</h3>
+   <ol><li>先明确经营目标，再选取需要交叉核对的业务记录。需要计算基线时下载汇总数据。</li>
+   <li>选一笔异常和一笔正常作为对照。先按业务键对齐，区分重复、缺失、真正异常及必要的人工处理。</li>
+   <li>围绕“以最近一个完整业务周期为时间窗，按光伏发电与资产巡检计数。用偏差件数除以可核对总件数；用记录中的节点时间区分等待和操作。单列缺失记录与复核工时”复算有数据支撑的部分，写清分母、缺字段和适用范围。</li>
+   <li>把问题频次和处理代价写进立项建议，说明应先改流程、调整规则，还是值得试点。标出一项可能推翻结论的证据。</li></ol>
+   <h3>回收记录</h3><p>资料编号｜持有人｜原始位置｜覆盖期间｜版本｜取得状态｜限制或缺失原因｜替代证据｜确认日期。</p>
+   <p>同一事件的记录使用同一个业务编号；找不到对应记录时，登记缺失与替代核对方式。</p></html>

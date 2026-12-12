@@ -1,0 +1,46 @@
+# ModelScope Studio 配置：模型加载在进程内，数据落在容器本地
+app:
+  env: studio
+  synthetic_only: true
+  timezone: Asia/Shanghai
+  audit_retention_days: 180
+
+server:
+  host: 0.0.0.0
+  port: 7860                 # 平台只允许 7860，8080 被占用
+
+storage:
+  db_path: /app/data/mvp.db
+  sql_dir: ./app/sql
+
+model:
+  provider: local            # 关键：不走外部 API，进程内加载
+  local_model: Qwen/Qwen2.5-0.5B-Instruct
+  local_device: cpu
+  local_max_new_tokens: 384  # Studio CPU 较小，限制生成长度
+  base_url: ""
+  api_key: ""
+  model: ""
+  embedding_model: ""
+  timeout_seconds: 120
+  max_retries: 0
+  temperature: 0.0
+
+rag:
+  chunk_size: 380
+  chunk_overlap: 60
+  top_k: 5
+  mode: hybrid
+  max_scan: 500
+
+harness:
+  max_steps: 4
+  tool_timeout_seconds: 15   # 本地推理慢，工具超时放宽
+
+thresholds:
+  version: "2026.11-v1"
+  deviation_warn: 0.12
+  deviation_alert: 0.20
+  confidence_floor: 0.60
+  review_sample_ratio: 0.20
+  min_other_deviation: 0.03

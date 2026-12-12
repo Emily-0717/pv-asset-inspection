@@ -141,6 +141,7 @@ async def model_status(
     cfg = _settings(request).model
     info: dict[str, Any] = {
         "enabled": cfg.chat_enabled,
+        "provider": cfg.provider,
         "base_url": cfg.base_url,
         "model": cfg.model,
         "embedding_model": cfg.embedding_model,
@@ -148,6 +149,16 @@ async def model_status(
         "models": [],
         "hint": "",
     }
+    # 本地模式没有 /models 接口，用“权重是否已加载”判断可达性
+    if cfg.provider == "local":
+        loaded = getattr(request.app.state.gateway, "_model", None) is not None
+        info.update({
+            "model": cfg.local_model,
+            "reachable": loaded,
+            "models": [cfg.local_model] if loaded else [],
+            "hint": "进程内 transformers 模型；调用 /model/warmup 或首次提问时加载权重",
+        })
+        return ok(info)
     if not cfg.base_url:
         info["hint"] = "未配置 base_url；参考 mvp/config.ollama.yaml"
         return ok(info)

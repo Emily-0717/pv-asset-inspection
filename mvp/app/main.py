@@ -18,6 +18,7 @@ from .logging_conf import setup_logging
 from .response import UTF8JSONResponse, fail
 from .routers import router
 from .services.llm import ModelGateway
+from .services.local_llm import LocalGateway
 
 logger = logging.getLogger("solar_mvp")
 
@@ -46,7 +47,8 @@ def create_app(settings: Settings | None = None, config_path: str | None = None)
         default_response_class=UTF8JSONResponse,
     )
     app.state.settings = settings
-    app.state.gateway = ModelGateway(settings)
+    # local 模式把模型加载进进程；remote 模式走 OpenAI 兼容接口
+    app.state.gateway = LocalGateway(settings) if settings.model.provider == "local" else ModelGateway(settings)
 
     @app.middleware("http")
     async def request_context(request: Request, call_next: Any):

@@ -1,0 +1,8 @@
+# ModelScope Studio 额外依赖（进程内推理）
+# 版本固定：torch 2.6 + transformers 4.49 是本地实测可用的组合；hub 必须 <1，否则缺 httpcore2
+torch==2.6.0
+transformers==4.49.0
+tokenizers==0.21.4
+huggingface-hub>=0.26,<1
+accelerate>=0.34
+modelscope>=1.20

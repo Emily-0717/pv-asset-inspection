@@ -429,3 +429,11 @@ def test_same_person_cannot_double_sign(client: TestClient) -> None:
     )
     assert res.status_code == 409
     assert "同一人" in res.json()["error"]["msg"]
+
+def test_local_provider_enabled_without_api_key() -> None:
+    """local 模式不依赖 base_url/api_key，只看本地模型名。"""
+    from app.config import ModelCfg
+
+    cfg = ModelCfg(provider="local", local_model="Qwen/Qwen2.5-0.5B-Instruct")
+    assert cfg.chat_enabled is True
+    assert ModelCfg().chat_enabled is False

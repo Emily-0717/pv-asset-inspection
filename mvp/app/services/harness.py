@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Agent Harness：进程内工具调用循环（预算/超时/降级/轨迹）。
 
 为什么自建而不是上框架：需求只要"检索→图谱→回答"三步，框架带来的
@@ -148,6 +148,44 @@ class Harness:
             lines.append(f"   {hit.content[:180]}")
         return "\n".join(lines)
 
+    async def _direct_answer(
+        self,
+        conn: sqlite3.Connection,
+        principal: Principal,
+        question: str,
+        top_k: int,
+        collected: dict[str, rag.Hit],
+        wiki_hits: dict[str, dict[str, Any]],
+    ) -> str:
+        """本地小模型路径：把检索到的资料直接塞进提示词，不走 JSON 工具协议。
+
+        为什么单独一条路：0.5B 级别模型学不会 `{"action":"final"}` 这种协议，
+        强行要求只会 502；而"给定资料 + 回答问题"它能做。
+        """
+        hits, _ = await rag.search(
+            conn, self.settings, self.gateway, principal.tenant_id, question, top_k
+        )
+        for hit in hits:
+            collected[hit.chunk_id] = hit
+        for node in wiki.lookup(conn, principal.tenant_id, question, limit=3):
+            wiki_hits[node["node_id"]] = node
+        if not hits:
+            return "知识库中没有检索到足够依据，无法给出可靠回答。"
+        context = "\n\n".join(
+            f"[{h.chunk_id}]《{h.title}》\n{h.content[:600]}" for h in hits
+        )
+        messages = [
+            {
+                "role": "system",
+                "content": "你是光伏运维助手。只根据给定资料回答，并在句末用[证据编号]标注来源；"
+                           "资料没有的内容直接说不知道，不得编造，不得给出增发比例或收益承诺。",
+            },
+            {"role": "user", "content": f"资料：\n{context}\n\n问题：{question}"},
+        ]
+        answer = (await self.gateway.chat(messages)).strip()
+        self._guard(answer)
+        return answer
+
     async def run(
         self,
         conn: sqlite3.Connection,
@@ -172,6 +210,10 @@ class Harness:
         if degraded:
             answer = await self._retrieval_only(
                 conn, principal, question, top_k, use_wiki, collected, wiki_hits
+            )
+        elif self.settings.model.provider == "local":
+            answer = await self._direct_answer(
+                conn, principal, question, top_k, collected, wiki_hits
             )
         else:
             messages = [
@@ -228,6 +270,11 @@ class Harness:
             answer = "知识库中没有检索到足够依据，无法给出可靠回答。请补充资料，或换一种问法。"
         wiki_links = [{"node_id": n["node_id"], "label": n["label"]} for n in wiki_hits.values()][:6]
         latency_ms = int((time.perf_counter() - started) * 1000)
+        model_name = (
+            self.settings.model.local_model
+            if self.settings.model.provider == "local"
+            else (self.settings.model.model or "none")
+        )
 
         conn.execute(
             """INSERT INTO agent_runs(run_id, tenant_id, user_id, question, status, answer, citations,
@@ -236,7 +283,7 @@ class Harness:
             (
                 run_id, principal.tenant_id, principal.user_id, question, status, answer,
                 json.dumps(citations, ensure_ascii=False), json.dumps(trace, ensure_ascii=False),
-                self.settings.model.model or "none", int(degraded), latency_ms, now_iso(),
+                model_name, int(degraded), latency_ms, now_iso(),
             ),
         )
         conn.commit()
@@ -249,6 +296,6 @@ class Harness:
             "status": status,
             "degraded": degraded,
             "trace": trace,
-            "model": self.settings.model.model or "none",
+            "model": model_name,
             "latency_ms": latency_ms,
         }

@@ -95,6 +95,8 @@ python run.py            # http://127.0.0.1:8011
 
 详见 [OLLAMA.md](OLLAMA.md)。线上（Render）调用本机 Ollama 的做法见该文档第 6 节：隧道 + `SOLAR_MODEL_*` 环境变量。
 
+想在 ModelScope Studio 里跑**进程内本地模型**（不依赖 Ollama）：见 [STUDIO.md](STUDIO.md)，打包命令 `python scripts\build_studio.py`。
+
 自检：
 
 ```powershell
