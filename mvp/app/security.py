@@ -131,7 +131,7 @@ def _extract_key(request: Request) -> str | None:
     key = request.headers.get("X-API-Key")
     if key:
         return key.strip()
-    return request.query_params.get("api_key")
+    return None
 
 
 # ---------- 登录态 ----------
@@ -242,7 +242,7 @@ def get_principal(
     失败行为：缺凭据 401 AUTH_MISSING；无效/过期/停用 401 AUTH_INVALID。
     """
     auth = request.headers.get("Authorization", "")
-    token = auth[7:].strip() if auth.lower().startswith("bearer ") else request.query_params.get("token")
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else request.cookies.get("solar_session")
     session_row = None
     if token:
         session_row = conn.execute(
