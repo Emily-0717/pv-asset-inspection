@@ -273,6 +273,9 @@ def test_login_and_token(client: TestClient) -> None:
     cookie_header = ok.headers.get("set-cookie", "").lower()
     assert "httponly" in cookie_header
     assert "samesite=strict" in cookie_header
+    csrf = client.post("/auth/logout", headers={"Origin": "https://attacker.example"})
+    assert csrf.status_code == 403
+    assert csrf.json()["error"]["code"] == "CSRF_REJECTED"
 
     bad = client.post("/auth/login", json={"username": "viewer", "password": "wrong"})
     assert bad.status_code == 401
