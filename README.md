@@ -53,8 +53,12 @@ MVP 启动与自测：
 ```powershell
 cd mvp
 python -m venv .venv && .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
+$env:SOLAR_DEMO_SEED='1'
+$env:SOLAR_DEMO_PASSWORD='请替换为至少12位随机强口令'
 python scripts\bootstrap.py
+Remove-Item Env:SOLAR_DEMO_SEED
+Remove-Item Env:SOLAR_DEMO_PASSWORD
 python run.py          # http://127.0.0.1:8010
 python scripts\verify.py   # 预期 ALL CHECKS PASSED (9/9)
 ```
