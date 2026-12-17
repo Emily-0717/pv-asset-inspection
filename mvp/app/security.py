@@ -255,9 +255,7 @@ def get_principal(
         ).fetchone()
         if session_row is not None and session_row["status"] == "active" and session_row["tenant_status"] == "active":
             return _principal_from_row(session_row)
-        # 会话查不到时不立即 401，继续尝试 X-API-Key：
-        # 反向代理（分享链接网关）会改写 Authorization，或应用以多实例运行时
-        # SQLite 会话不共享；此时前端携带的有效 API Key 应能兜底完成鉴权。
+        raise AppError(ErrorCode.AUTH_INVALID, 401, "登录已过期，请重新登录")
 
     raw = _extract_key(request)
     if not raw:
