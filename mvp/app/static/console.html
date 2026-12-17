@@ -285,30 +285,18 @@ input,select,textarea{padding:10px 12px;font-size:15px;border-radius:10px}
 
 <script>
 /* ---------------- 基础 ---------------- */
-const TOKEN_KEY = "solar_token";
-const API_KEY_KEY = "solar_api_key";
-const state = {
-  token: localStorage.getItem(TOKEN_KEY) || "",
-  apiKey: localStorage.getItem(API_KEY_KEY) || "",
-  me: null, tab: "overview", chat: []
-};
+const state = { me: null, tab: "overview", chat: [] };
 
-// 深链接：?token=... 与 #tab，用于演示/截图/分享；token 用完即从地址栏移除
+// URL 只保留非敏感界面状态；身份凭据由 HttpOnly Cookie 自动携带。
 (function applyDeepLink() {
   const params = new URLSearchParams(location.search);
-  const urlToken = params.get("token");
-  if (urlToken) {
-    state.token = urlToken;
-    localStorage.setItem(TOKEN_KEY, urlToken);
+  if (params.has("token") || params.has("api_key")) {
     params.delete("token");
-    const qs = params.toString();
-    history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
+    params.delete("api_key");
+    history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params.toString() : "") + location.hash);
   }
-  const urlKey = params.get("api_key");
-  if (urlKey) { state.apiKey = urlKey; localStorage.setItem(API_KEY_KEY, urlKey); }
   const hash = location.hash.replace("#", "");
   if (hash) state.tab = hash;
-  // ?ask=问题 可自动发问，方便演示与截图留证
   const ask = params.get("ask");
   if (ask) state.pendingAsk = ask;
 })();
@@ -501,27 +489,12 @@ function noteDialog({ title, desc, label, placeholder, confirmText, danger, onSu
   input.addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit(); });
 }
 
-// 线上代理网关会剥离 Authorization / X-API-Key 请求头，但 query 参数可透传。
-// 因此除了请求头（本地环境）外，同时把 API Key 作为 ?api_key= 附加到 URL。
-function authHeaders() {
-  const h = {};
-  if (state.token) h["Authorization"] = "Bearer " + state.token;
-  if (state.apiKey) h["X-API-Key"] = state.apiKey;
-  return h;
-}
-function withApiKey(path) {
-  if (!state.apiKey) return path;
-  const [base, qs] = path.split("?");
-  const params = new URLSearchParams(qs || "");
-  if (!params.has("api_key")) params.set("api_key", state.apiKey);
-  return base + "?" + params.toString();
-}
-
+// 浏览器会话由同源 HttpOnly Cookie 携带，禁止将凭据拼接进 URL。
 async function api(path, opts = {}) {
-  const headers = authHeaders();
+  const headers = {};
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(withApiKey(path), {
-    method: opts.method || "GET", headers,
+  const res = await fetch(path, {
+    method: opts.method || "GET", headers, credentials: "same-origin",
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
   });
   let body;
@@ -564,8 +537,7 @@ function pageHead(title, sub, aside) {
 /* ---------------- 应用 ---------------- */
 const app = {
   async boot() {
-    if (!state.token && !state.apiKey) { location.href = "/login"; return; }
-    try { state.me = await api("/auth/me"); } catch (e) { return; }
+    try { state.me = await api("/auth/me"); } catch (e) { location.href = "/login"; return; }
     const initial = (state.me.name || "?").trim().charAt(0);
     document.getElementById("who").innerHTML =
       `<span class="avatar" aria-hidden="true">${esc(initial)}</span>` +
@@ -575,12 +547,9 @@ const app = {
     await app.render();
   },
   go(tab) { state.tab = tab; history.replaceState(null, "", "#" + tab); renderNav(); app.render(); window.scrollTo(0, 0); },
-  logout(silent) {
-    if (!silent) { fetch(withApiKey("/auth/logout"), { method: "POST", headers: authHeaders() }).catch(() => {}); }
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(API_KEY_KEY);
-    localStorage.removeItem("solar_user");
-    location.href = "/login";
+  async logout(silent) {
+    if (!silent) { try { await fetch("/auth/logout", {method:"POST", credentials:"same-origin"}); } catch (_) {} }
+    location.replace("/login");
   },
   async render() {
     const v = document.getElementById("view");
@@ -1274,10 +1243,9 @@ const app = {
     } catch (e) { toast(e.message, true); }
   },
 
-  /* 图谱页只认 ?api_key=（浏览器无法自定义请求头），所以必须传 api_key 而不是 token。 */
+  /* 图谱页通过同源 HttpOnly Cookie 鉴权。 */
   openGraph() {
-    if (!state.apiKey) { toast("当前会话没有 API Key，无法打开图谱", true); return; }
-    window.open("/wiki/view?api_key=" + encodeURIComponent(state.apiKey), "_blank");
+    window.open("/wiki/view", "_blank", "noopener");
   },
 };
 
