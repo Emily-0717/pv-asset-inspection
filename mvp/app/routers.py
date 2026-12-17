@@ -201,7 +201,7 @@ def auth_login(
         object_id=None,
         request_id=_rid(request),
     )
-    response.set_cookie(key="solar_session", value=data["token"], max_age=_settings(request).security.session_hours * 3600, httponly=True, secure=request.url.scheme == "https", samesite="strict", path="/")
+    response.set_cookie(key="solar_session", value=data["token"], max_age=_settings(request).security.session_hours * 3600, httponly=True, secure=_settings(request).app.env == "production", samesite="strict", path="/")
     return ok({"expires_at": data["expires_at"], "user": data["user"]})
 
 
