@@ -7,7 +7,7 @@
 
 线上（容器 / 云平台）：
     HOST=0.0.0.0 PORT=8080 python run.py
-    # app.env=dev 且库为空时自动灌合成演示数据；SOLAR_DEMO_SEED=1 可强制灌
+    # 仅 SOLAR_DEMO_SEED=1 且 app.env=dev 时初始化合成演示数据
 """
 from __future__ import annotations
 
