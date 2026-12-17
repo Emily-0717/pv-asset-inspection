@@ -460,7 +460,7 @@ def wiki_view(
     request: Request,
     principal: Principal = Depends(require(CAP_WIKI_READ)),
 ) -> HTMLResponse:
-    """单文件 HTML 图视图；浏览器无法带自定义头，故允许 api_key 查询参数。"""
+    """单文件 HTML 图视图；浏览器使用同源 HttpOnly 会话 Cookie 鉴权。"""
     # routers.py 位于 app/ 下，static 与之同级，取 parents[0]
     path = Path(__file__).resolve().parents[0] / "static" / "wiki.html"
     return HTMLResponse(path.read_text(encoding="utf-8"))
