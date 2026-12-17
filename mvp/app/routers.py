@@ -186,10 +186,37 @@ def auth_login(
     response: Response,
     conn: sqlite3.Connection = Depends(get_conn),
 ) -> dict[str, Any]:
-    """用户名口令登录，签发 12 小时会话令牌（时长来自 config 的 security.session_hours）。"""
-    data = security_login(
-        conn, payload.username, payload.password, _settings(request).security.session_hours
-    )
+    """用户名口令登录；按来源地址执行 15 分钟窗口、5 次失败锁定。"""
+    client_host = request.client.host if request.client else "unknown"
+    client_key = hash_key(client_host)
+    now = time.time()
+    attempt = conn.execute(
+        "SELECT attempts, window_started, locked_until FROM auth_login_attempts WHERE client_key=?",
+        (client_key,),
+    ).fetchone()
+    if attempt and attempt["locked_until"] > now:
+        raise AppError(ErrorCode.AUTH_INVALID, 429, "登录尝试过多，请 15 分钟后再试")
+    try:
+        data = security_login(
+            conn, payload.username, payload.password, _settings(request).security.session_hours
+        )
+    except AppError as exc:
+        if exc.status == 401:
+            if attempt and now - attempt["window_started"] <= 900:
+                count = attempt["attempts"] + 1
+                window_started = attempt["window_started"]
+            else:
+                count = 1
+                window_started = now
+            locked_until = now + 900 if count >= 5 else 0
+            conn.execute(
+                "INSERT INTO auth_login_attempts(client_key, attempts, window_started, locked_until) VALUES(?,?,?,?) ON CONFLICT(client_key) DO UPDATE SET attempts=excluded.attempts, window_started=excluded.window_started, locked_until=excluded.locked_until",
+                (client_key, count, window_started, locked_until),
+            )
+            conn.commit()
+        raise
+    conn.execute("DELETE FROM auth_login_attempts WHERE client_key=?", (client_key,))
+    conn.commit()
     user = data["user"]
     audit(
         conn,
