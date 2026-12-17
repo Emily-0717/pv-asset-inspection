@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import HTMLResponse
 
 from .services import rag, wiki
@@ -183,6 +183,7 @@ async def model_status(
 def auth_login(
     payload: LoginIn,
     request: Request,
+    response: Response,
     conn: sqlite3.Connection = Depends(get_conn),
 ) -> dict[str, Any]:
     """用户名口令登录，签发 12 小时会话令牌（时长来自 config 的 security.session_hours）。"""
@@ -200,20 +201,24 @@ def auth_login(
         object_id=None,
         request_id=_rid(request),
     )
-    return ok(data)
+    response.set_cookie(key="solar_session", value=data["token"], max_age=_settings(request).security.session_hours * 3600, httponly=True, secure=request.url.scheme == "https", samesite="strict", path="/")
+    return ok({"expires_at": data["expires_at"], "user": data["user"]})
 
 
 @router.post("/auth/logout")
 def auth_logout(
     request: Request,
+    response: Response,
     principal: Principal = Depends(get_principal),
     conn: sqlite3.Connection = Depends(get_conn),
 ) -> dict[str, Any]:
     """登出：删除会话；API Key 调用不受影响。"""
     auth = request.headers.get("Authorization", "")
-    if auth.lower().startswith("bearer "):
-        revoke_session(conn, auth[7:].strip())
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else request.cookies.get("solar_session")
+    if token:
+        revoke_session(conn, token)
     _audit(conn, request, principal, "LOGOUT", "session", None)
+    response.delete_cookie("solar_session", path="/", httponly=True, samesite="strict")
     return ok({"logged_out": True})
 
 
@@ -903,13 +908,13 @@ code{background:#eef1ea;padding:1px 5px;border-radius:4px;font-size:12px}
 
 <a class="card" href="/login">
   <div class="t">登录控制台<span class="tag">推荐</span></div>
-  <div class="d">按岗位登录，界面与功能各不相同（演示口令 demo1234）</div>
+  <div class="d">按岗位登录，界面与功能各不相同（请使用管理员分配的个人账号）</div>
 </a>
 <a class="card" href="/docs">
   <div class="t">接口文档<span class="tag">Swagger</span></div>
   <div class="d">所有接口可直接在页面上试调用</div>
 </a>
-<a class="card" href="/wiki/view?api_key=sk_viewer_demo">
+<a class="card" href="/login">
   <div class="t">知识图谱视图<span class="tag">只读</span></div>
   <div class="d">原因 / 证据 / 动作 三元组与相邻节点</div>
 </a>
@@ -920,7 +925,7 @@ code{background:#eef1ea;padding:1px 5px;border-radius:4px;font-size:12px}
 
 <div class="note">
 免费实例 15 分钟无访问会休眠，第一次打开约需 30–60 秒，请稍等再刷新。<br>
-调用接口需在请求头带 <code>X-API-Key</code>；图谱页因浏览器无法自定义请求头，改用 <code>?api_key=</code> 参数。
+调用接口需在请求头带 <code>X-API-Key</code>；图谱页因浏览器使用 HttpOnly 会话 Cookie，禁止在 URL 中传递凭据。
 </div>
 </div></body></html>"""
     return HTMLResponse(html)
