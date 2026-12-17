@@ -42,6 +42,9 @@ def create_app(settings: Settings | None = None, config_path: str | None = None)
         title="晨曦光伏 · 知识增强分流 MVP",
         version="0.1.0",
         description="只读核对 · 证据可追溯 · 人工交接（合成数据）",
+        docs_url=None if settings.app.env == "production" else "/docs",
+        redoc_url=None if settings.app.env == "production" else "/redoc",
+        openapi_url=None if settings.app.env == "production" else "/openapi.json",
         lifespan=lifespan,
         # 默认响应显式带 charset=utf-8，兼容 Windows PowerShell 5.1 的解码行为
         default_response_class=UTF8JSONResponse,
