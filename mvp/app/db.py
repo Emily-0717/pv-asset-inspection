@@ -77,6 +77,7 @@ def ensure_auth_columns(conn: sqlite3.Connection) -> None:
     if "password_hash" not in cols:
         conn.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username)")
+    conn.execute("CREATE TABLE IF NOT EXISTS auth_login_attempts (client_key TEXT PRIMARY KEY, attempts INTEGER NOT NULL DEFAULT 0, window_started REAL NOT NULL, locked_until REAL NOT NULL DEFAULT 0)")
 
 
 def audit(
