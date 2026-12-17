@@ -264,7 +264,7 @@ def test_login_and_token(client: TestClient) -> None:
     """用户名口令登录后，Bearer 令牌可用；错误口令 401。"""
     ok = client.post("/auth/login", json={"username": "viewer", "password": "demo1234"})
     assert ok.status_code == 200, ok.text
-    token = ok.json()["data"]["token"]
+    token = client.cookies.get("solar_session")
     me = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert me.status_code == 200
     assert me.json()["data"]["role"] == "viewer"
@@ -277,7 +277,7 @@ def test_role_differs_by_token(client: TestClient) -> None:
     """同样是登录态，工程师能入库、访客 403——角色差异由后端强制。"""
     def login(name: str) -> str:
         res = client.post("/auth/login", json={"username": name, "password": "demo1234"})
-        return res.json()["data"]["token"]
+        return client.cookies.get("solar_session")
 
     eng = {"Authorization": f"Bearer {login('engineer')}"}
     viewer = {"Authorization": f"Bearer {login('viewer')}"}
