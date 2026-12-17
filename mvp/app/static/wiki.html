@@ -61,7 +61,7 @@
 </div>
 <script>
 // 浏览器打不了自定义头，所以 key 从 query 取；只读接口，泄露风险由租户 Key 轮换兜底
-const key = new URLSearchParams(location.search).get("api_key") || "";
+// Same-origin HttpOnly session cookie is sent automatically.
 const NS = "http://www.w3.org/2000/svg";
 const canvas = document.getElementById("canvas");
 const stats = document.getElementById("stats");
@@ -89,9 +89,8 @@ function el(name, attrs) {
 }
 
 async function load() {
-  if (!key) { stats.innerHTML = '<span class="err">缺少 api_key 参数，请从控制台打开本页</span>'; return; }
   try {
-    const res = await fetch("/wiki/graph?api_key=" + encodeURIComponent(key));
+    const res = await fetch("/wiki/graph", {credentials:"same-origin"});
     const body = await res.json();
     if (!body.ok) { stats.innerHTML = '<span class="err">' + esc(body.error.msg) + "</span>"; return; }
     render(body.data);
