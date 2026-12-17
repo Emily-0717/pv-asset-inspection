@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import html as html_lib
 import json
+import os
+import secrets
 import re
 import sys
 from pathlib import Path
@@ -33,7 +35,7 @@ DEMO_LOGINS = {
     "u_viewer": "viewer",
     "u_other": "other",
 }
-DEMO_PASSWORD = "demo1234"
+DEMO_PASSWORD = os.environ.get("SOLAR_DEMO_PASSWORD", "")
 
 # 演示 Key：仅用于本地与测试；真实部署必须由管理员创建并立即轮换
 DEMO_USERS = [
