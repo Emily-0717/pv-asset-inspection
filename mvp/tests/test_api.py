@@ -2,6 +2,7 @@
 """MVP 回归测试：认证、租户隔离、角色闸门、RAG、Harness 降级、图谱、审计。"""
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -12,7 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]  # solar_mvp/
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+os.environ.setdefault('SOLAR_DEMO_PASSWORD', 'test-only-password-2026')
+
 from app.config import load_settings  # noqa: E402
+from app.db import connect  # noqa: E402
+from app.security import hash_key  # noqa: E402
 from app.main import create_app  # noqa: E402
 from bootstrap import bootstrap  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
