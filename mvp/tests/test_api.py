@@ -264,10 +264,15 @@ def test_login_and_token(client: TestClient) -> None:
     """用户名口令登录后，Bearer 令牌可用；错误口令 401。"""
     ok = client.post("/auth/login", json={"username": "viewer", "password": "test-only-password-2026"})
     assert ok.status_code == 200, ok.text
+    assert "token" not in ok.json()["data"]
     token = client.cookies.get("solar_session")
-    me = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert token
+    me = client.get("/auth/me")
     assert me.status_code == 200
     assert me.json()["data"]["role"] == "viewer"
+    cookie_header = ok.headers.get("set-cookie", "").lower()
+    assert "httponly" in cookie_header
+    assert "samesite=strict" in cookie_header
 
     bad = client.post("/auth/login", json={"username": "viewer", "password": "wrong"})
     assert bad.status_code == 401
