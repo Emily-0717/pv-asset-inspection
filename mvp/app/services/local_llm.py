@@ -38,29 +38,22 @@ class LocalGateway:
                 ErrorCode.MODEL_DISABLED, 503,
                 "本地模型依赖未安装，请先 pip install -r requirements-studio.txt",
             ) from exc
-        self._tokenizer = AutoTokenizer.from_pretrained(self._resolve_path(), trust_remote_code=True)
+        self._tokenizer = AutoTokenizer.from_pretrained(self._resolve_path(), trust_remote_code=False, local_files_only=True)
         self._model = AutoModelForCausalLM.from_pretrained(
-            self._resolve_path(), torch_dtype="auto", trust_remote_code=True,
+            self._resolve_path(), torch_dtype="auto", trust_remote_code=False, use_safetensors=True, local_files_only=True,
         )
         self._model.to(self.cfg.local_device)
         self._model.eval()
 
     def _resolve_path(self) -> str:
-        """本地路径直接用；否则用 modelscope 下载并返回缓存目录。
-
-        为什么优先 modelscope：ModelScope Studio 访问 HuggingFace 不稳定，
-        用同一个平台的 hub 下载成功率更高。
-        """
-        if Path(self.cfg.local_model).exists():
-            return self.cfg.local_model
-        cache = os.environ.get("MODELSCOPE_CACHE", str(Path.home() / ".cache" / "modelscope"))
-        try:
-            from modelscope import snapshot_download
-
-            return snapshot_download(self.cfg.local_model, cache_dir=cache)
-        except Exception:
-            # 没装 modelscope 或下载失败时，交给 transformers 自己尝试
-            return self.cfg.local_model
+        """只从预先审核的本地模型目录加载，运行时不下载模型或代码。"""
+        model_path = Path(self.cfg.local_model).expanduser().resolve()
+        if not model_path.is_dir():
+            raise AppError(
+                ErrorCode.MODEL_DISABLED, 503,
+                "本地模型目录不存在；请先离线准备并审核模型文件，再配置 local_model",
+            )
+        return str(model_path)
 
     def _generate(self, messages: list[dict[str, str]]) -> str:
         """同步生成：套 chat 模板 → 生成 → 去掉输入部分。"""
