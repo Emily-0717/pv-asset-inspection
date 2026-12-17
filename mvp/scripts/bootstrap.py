@@ -22,7 +22,7 @@ from app.config import load_settings  # noqa: E402
 from app.db import connect, init_schema, new_id, now_iso  # noqa: E402
 from app.security import ROLE_POLICY, hash_key, hash_password  # noqa: E402
 
-# 演示登录账号：用户名 → 用户 ID；口令统一 demo1234（仅合成演示）
+# 演示登录账号：用户名 → 用户 ID；口令必须通过 SOLAR_DEMO_PASSWORD 显式配置
 DEMO_LOGINS = {
     "u_platform": "platform",
     "u_admin": "admin",
