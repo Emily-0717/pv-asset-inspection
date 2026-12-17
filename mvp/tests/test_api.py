@@ -262,7 +262,7 @@ def test_harness_parse_rejects_non_json() -> None:
 
 def test_login_and_token(client: TestClient) -> None:
     """用户名口令登录后，Bearer 令牌可用；错误口令 401。"""
-    ok = client.post("/auth/login", json={"username": "viewer", "password": "demo1234"})
+    ok = client.post("/auth/login", json={"username": "viewer", "password": "test-only-password-2026"})
     assert ok.status_code == 200, ok.text
     token = client.cookies.get("solar_session")
     me = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
@@ -276,7 +276,7 @@ def test_login_and_token(client: TestClient) -> None:
 def test_role_differs_by_token(client: TestClient) -> None:
     """同样是登录态，工程师能入库、访客 403——角色差异由后端强制。"""
     def login(name: str) -> str:
-        res = client.post("/auth/login", json={"username": name, "password": "demo1234"})
+        res = client.post("/auth/login", json={"username": name, "password": "test-only-password-2026"})
         return client.cookies.get("solar_session")
 
     eng = {"Authorization": f"Bearer {login('engineer')}"}
