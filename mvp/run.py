@@ -25,39 +25,14 @@ from app.main import create_app  # noqa: E402
 
 
 def _seed_if_needed(settings) -> dict[str, int] | None:
-    """空库自动灌演示数据；已有数据或非 dev 环境一律不碰。
-
-    判定顺序：
-        1) SOLAR_DEMO_SEED=1 → 强制灌（脚本幂等，不会覆盖已有数据）
-        2) app.env == "dev" 且 users 表为空 → 自动灌（云上临时磁盘每次冷启动都会重建库）
-        3) 其余情况（env=production / 已有账号）→ 不介入，避免"部署顺手造一批人"
-    """
-    force = os.environ.get("SOLAR_DEMO_SEED") == "1"
-    if not force:
-        if settings.app.env != "dev":
-            return None
-        empty = True
-        needs_upgrade = False
-        try:
-            from app.db import connect
-
-            conn = connect(settings.storage.db_path)
-            try:
-                empty = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
-                if not empty:
-                    # 老库可能没有 username（登录功能上线前的数据），同样要跑一次升级
-                    needs_upgrade = (
-                        conn.execute("SELECT COUNT(*) FROM users WHERE username IS NULL").fetchone()[0] > 0
-                    )
-            finally:
-                conn.close()
-        except Exception:
-            empty = True  # 表还没建（首次启动），交给 bootstrap 建表并灌
-        if not empty and not needs_upgrade:
-            return None
-
-    from scripts.bootstrap import bootstrap  # 延迟导入：不灌就不加载
-
+    """仅在明确设置 SOLAR_DEMO_SEED=1 且为 dev 环境时灌入合成演示数据。"""
+    if os.environ.get("SOLAR_DEMO_SEED") != "1":
+        return None
+    if settings.app.env != "dev":
+        raise RuntimeError("禁止在非 dev 环境灌入演示数据")
+    if len(os.environ.get("SOLAR_DEMO_PASSWORD", "")) < 12:
+        raise RuntimeError("请设置至少 12 个字符的 SOLAR_DEMO_PASSWORD")
+    from scripts.bootstrap import bootstrap
     return bootstrap()
 
 
