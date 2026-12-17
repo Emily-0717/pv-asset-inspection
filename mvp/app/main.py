@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from urllib.parse import urlsplit
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
@@ -57,6 +58,16 @@ def create_app(settings: Settings | None = None, config_path: str | None = None)
     async def request_context(request: Request, call_next: Any):
         """给每个请求打 request_id 并输出一条 JSON 访问日志。"""
         request.state.request_id = new_id("req")
+        # Cookie-authenticated state changes require an exact same-origin Origin.
+        # Bearer/API-key integrations remain usable for non-browser clients.
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and request.cookies.get("solar_session"):
+            has_header_credential = bool(request.headers.get("authorization") or request.headers.get("x-api-key"))
+            if not has_header_credential:
+                origin = request.headers.get("origin")
+                parsed_origin = urlsplit(origin) if origin else None
+                request_host = request.headers.get("host", "")
+                if parsed_origin is None or parsed_origin.scheme != request.url.scheme or parsed_origin.netloc != request_host:
+                    return UTF8JSONResponse(status_code=403, content={"ok": False, "data": None, "error": {"code": "CSRF_REJECTED", "msg": "请求来源校验失败"}})
         started = time.perf_counter()
         try:
             response = await call_next(request)
