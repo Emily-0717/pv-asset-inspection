@@ -58,6 +58,20 @@ def client(tmp_path_factory) -> TestClient:
         encoding="utf-8",
     )
     bootstrap(str(cfg))
+    # Install test-only API keys in the isolated temporary database.
+    conn = connect(str(tmp / "mvp.db"))
+    try:
+        test_keys = {
+            "u_platform": K_PLATFORM, "u_admin": K_ADMIN, "u_asset": K_ASSET,
+            "u_engineer": K_ENGINEER, "u_viewer": K_VIEWER, "u_other": K_OTHER,
+            "u_clean": K_CLEAN, "u_safety": K_SAFETY, "u_inspector": K_INSPECTOR,
+            "u_finance": K_FINANCE,
+        }
+        for user_id, key in test_keys.items():
+            conn.execute("UPDATE users SET api_key_hash=? WHERE user_id=?", (hash_key(key), user_id))
+        conn.commit()
+    finally:
+        conn.close()
     app = create_app(settings=load_settings(str(cfg)))
     with TestClient(app) as c:
         yield c
