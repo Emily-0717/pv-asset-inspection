@@ -144,11 +144,10 @@ def seed_users(conn) -> None:
         )
         # 层级以角色表为准；老库此前统一写了 L1，这里纠正
         conn.execute("UPDATE users SET tier=? WHERE user_id=? AND tier<>?", (tier, user_id, tier))
-        # 老库升级：补用户名与口令哈希（只在缺失时写，避免每次启动重置口令）
+        # Explicit reseeding rotates all demo passwords and API keys, including legacy hashes.
         conn.execute(
-            """UPDATE users SET username = ?, password_hash = ?
-               WHERE user_id = ? AND (username IS NULL OR password_hash IS NULL)""",
-            (DEMO_LOGINS.get(user_id), hash_password(DEMO_PASSWORD), user_id),
+            "UPDATE users SET username=?, password_hash=?, api_key_hash=? WHERE user_id=?",
+            (DEMO_LOGINS.get(user_id), hash_password(DEMO_PASSWORD), hash_key(secrets.token_urlsafe(32)), user_id),
         )
     conn.commit()
 
