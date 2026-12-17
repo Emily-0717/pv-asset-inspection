@@ -1,0 +1,214 @@
+{
+  "accelerate": {
+    "version": "1.16.0",
+    "license_expression": null,
+    "license": "Apache",
+    "classifiers": [
+      "License :: OSI Approved :: Apache Software License"
+    ]
+  },
+  "certifi": {
+    "version": "2026.11.20",
+    "license_expression": null,
+    "license": "MPL-2.0",
+    "classifiers": [
+      "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)"
+    ]
+  },
+  "cffi": {
+    "version": "2.1.1",
+    "license_expression": "MIT-0",
+    "license": "MIT-0",
+    "classifiers": []
+  },
+  "charset-normalizer": {
+    "version": "3.5.3",
+    "license_expression": null,
+    "license": "MIT",
+    "classifiers": []
+  },
+  "colorama": {
+    "version": "0.4.6",
+    "license_expression": null,
+    "license": "BSD License",
+    "classifiers": [
+      "License :: OSI Approved :: BSD License"
+    ]
+  },
+  "cryptography": {
+    "version": "51.0.1",
+    "license_expression": "Apache-2.0 OR BSD-3-Clause",
+    "license": "Apache-2.0 OR BSD-3-Clause",
+    "classifiers": []
+  },
+  "filelock": {
+    "version": "4.6.1",
+    "license_expression": "MIT",
+    "license": "MIT",
+    "classifiers": []
+  },
+  "fsspec": {
+    "version": "2026.9.0",
+    "license_expression": "BSD-3-Clause",
+    "license": "BSD-3-Clause",
+    "classifiers": []
+  },
+  "huggingface-hub": {
+    "version": "0.36.2",
+    "license_expression": null,
+    "license": "Apache",
+    "classifiers": [
+      "License :: OSI Approved :: Apache Software License"
+    ]
+  },
+  "idna": {
+    "version": "3.22",
+    "license_expression": "BSD-3-Clause",
+    "license": "BSD-3-Clause",
+    "classifiers": []
+  },
+  "jinja2": {
+    "version": "3.1.6",
+    "license_expression": null,
+    "license": "BSD License",
+    "classifiers": [
+      "License :: OSI Approved :: BSD License"
+    ]
+  },
+  "markupsafe": {
+    "version": "3.0.4",
+    "license_expression": "BSD-3-Clause",
+    "license": "BSD-3-Clause",
+    "classifiers": []
+  },
+  "modelscope": {
+    "version": "1.40.3",
+    "license_expression": "Apache-2.0",
+    "license": "Apache-2.0",
+    "classifiers": []
+  },
+  "modelscope-hub": {
+    "version": "0.7.3",
+    "license_expression": null,
+    "license": "Apache-2.0",
+    "classifiers": [
+      "License :: OSI Approved :: Apache Software License"
+    ]
+  },
+  "mpmath": {
+    "version": "1.3.0",
+    "license_expression": null,
+    "license": "BSD",
+    "classifiers": [
+      "License :: OSI Approved :: BSD License"
+    ]
+  },
+  "networkx": {
+    "version": "3.7",
+    "license_expression": "BSD-3-Clause",
+    "license": "BSD-3-Clause",
+    "classifiers": []
+  },
+  "numpy": {
+    "version": "2.5.5",
+    "license_expression": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+    "license": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+    "classifiers": []
+  },
+  "packaging": {
+    "version": "26.4",
+    "license_expression": "Apache-2.0 OR BSD-2-Clause",
+    "license": "Apache-2.0 OR BSD-2-Clause",
+    "classifiers": []
+  },
+  "psutil": {
+    "version": "7.2.2",
+    "license_expression": null,
+    "license": "BSD-3-Clause",
+    "classifiers": []
+  },
+  "pycparser": {
+    "version": "3.12",
+    "license_expression": "BSD-3-Clause",
+    "license": "BSD-3-Clause",
+    "classifiers": []
+  },
+  "pyyaml": {
+    "version": "6.0.5",
+    "license_expression": null,
+    "license": "MIT",
+    "classifiers": [
+      "License :: OSI Approved :: MIT License"
+    ]
+  },
+  "regex": {
+    "version": "2026.12.10",
+    "license_expression": "Apache-2.0 AND CNRI-Python",
+    "license": "Apache-2.0 AND CNRI-Python",
+    "classifiers": []
+  },
+  "requests": {
+    "version": "2.34.2",
+    "license_expression": null,
+    "license": "Apache-2.0",
+    "classifiers": [
+      "License :: OSI Approved :: Apache Software License"
+    ]
+  },
+  "safetensors": {
+    "version": "0.8.0",
+    "license_expression": null,
+    "license": "Apache Software License",
+    "classifiers": [
+      "License :: OSI Approved :: Apache Software License"
+    ]
+  },
+  "setuptools": {
+    "version": "84.2.1",
+    "license_expression": "MIT",
+    "license": "MIT",
+    "classifiers": []
+  },
+  "sympy": {
+    "version": "1.13.1",
+    "license_expression": null,
+    "license": "BSD",
+    "classifiers": [
+      "License :: OSI Approved :: BSD License"
+    ]
+  },
+  "tokenizers": {
+    "version": "0.21.4",
+    "license_expression": null,
+    "license": "Apache Software License",
+    "classifiers": [
+      "License :: OSI Approved :: Apache Software License"
+    ]
+  },
+  "tqdm": {
+    "version": "4.70.2",
+    "license_expression": null,
+    "license": "MPL-2.0 AND MIT",
+    "classifiers": []
+  },
+  "transformers": {
+    "version": "4.49.0",
+    "license_expression": null,
+    "license": "Apache 2.0 License",
+    "classifiers": [
+      "License :: OSI Approved :: Apache Software License"
+    ]
+  },
+  "typing-extensions": {
+    "version": "4.16.0",
+    "license_expression": "PSF-2.0",
+    "license": "PSF-2.0",
+    "classifiers": []
+  },
+  "urllib3": {
+    "version": "2.8.1",
+    "license_expression": "MIT",
+    "license": "MIT",
+    "classifiers": []
+  }
+}
