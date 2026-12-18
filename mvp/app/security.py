@@ -127,7 +127,7 @@ def hash_key(raw: str) -> str:
 
 
 def _extract_key(request: Request) -> str | None:
-    """优先请求头；HTML 视图无法自定义头，退化为 query 参数。"""
+    """仅接受请求头中的 API Key；不从 URL 查询参数读取凭据。"""
     key = request.headers.get("X-API-Key")
     if key:
         return key.strip()
@@ -237,7 +237,7 @@ def get_principal(
     request: Request,
     conn: sqlite3.Connection = Depends(get_conn),
 ) -> Principal:
-    """解析并校验调用方身份：优先 Bearer 会话，其次 X-API-Key（兼容脚本调用）。
+    """解析并校验调用方身份：Bearer/HttpOnly Cookie 会话，其次 X-API-Key（兼容脚本调用）。
 
     失败行为：缺凭据 401 AUTH_MISSING；无效/过期/停用 401 AUTH_INVALID。
     """
