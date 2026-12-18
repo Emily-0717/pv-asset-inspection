@@ -237,14 +237,13 @@ def get_principal(
     request: Request,
     conn: sqlite3.Connection = Depends(get_conn),
 ) -> Principal:
-    """解析并校验调用方身份：Bearer/HttpOnly Cookie 会话，其次 X-API-Key（兼容脚本调用）。
+    """解析调用方身份：显式 Bearer 优先，其次请求头 API Key，最后浏览器会话 Cookie。
 
-    失败行为：缺凭据 401 AUTH_MISSING；无效/过期/停用 401 AUTH_INVALID。
+    不同凭据互不兜底：某种凭据被明确提供但无效时，直接拒绝，避免无效会话降级。
     """
     auth = request.headers.get("Authorization", "")
-    token = auth[7:].strip() if auth.lower().startswith("bearer ") else request.cookies.get("solar_session")
-    session_row = None
-    if token:
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
         session_row = conn.execute(
             """SELECT u.*, t.status AS tenant_status
                FROM sessions s
@@ -258,21 +257,32 @@ def get_principal(
         raise AppError(ErrorCode.AUTH_INVALID, 401, "登录已过期，请重新登录")
 
     raw = _extract_key(request)
-    if not raw:
-        if token:
-            raise AppError(ErrorCode.AUTH_INVALID, 401, "登录已过期，请重新登录")
-        raise AppError(ErrorCode.AUTH_MISSING, 401, "缺少登录令牌或 X-API-Key")
+    if raw:
+        row = conn.execute(
+            """SELECT u.*, t.status AS tenant_status
+               FROM users u JOIN tenants t ON t.tenant_id = u.tenant_id
+               WHERE u.api_key_hash = ?""",
+            (hash_key(raw),),
+        ).fetchone()
+        if row is None or row["status"] != "active" or row["tenant_status"] != "active":
+            raise AppError(ErrorCode.AUTH_INVALID, 401, "API Key 无效或已停用")
+        return _principal_from_row(row)
 
-    row = conn.execute(
-        """SELECT u.*, t.status AS tenant_status
-           FROM users u JOIN tenants t ON t.tenant_id = u.tenant_id
-           WHERE u.api_key_hash = ?""",
-        (hash_key(raw),),
-    ).fetchone()
-    # 未登记一律拒绝，不做"先放行后补权限"
-    if row is None or row["status"] != "active" or row["tenant_status"] != "active":
-        raise AppError(ErrorCode.AUTH_INVALID, 401, "API Key 无效或已停用")
-    return _principal_from_row(row)
+    token = request.cookies.get("solar_session")
+    if token:
+        session_row = conn.execute(
+            """SELECT u.*, t.status AS tenant_status
+               FROM sessions s
+               JOIN users u ON u.user_id = s.user_id
+               JOIN tenants t ON t.tenant_id = u.tenant_id
+               WHERE s.token_hash = ? AND s.expires_at > ?""",
+            (hash_key(token), _now().isoformat().replace("+00:00", "Z")),
+        ).fetchone()
+        if session_row is not None and session_row["status"] == "active" and session_row["tenant_status"] == "active":
+            return _principal_from_row(session_row)
+        raise AppError(ErrorCode.AUTH_INVALID, 401, "登录已过期，请重新登录")
+
+    raise AppError(ErrorCode.AUTH_MISSING, 401, "缺少登录令牌或 X-API-Key")
 
 
 def require(*caps: str) -> Callable[..., Principal]:
