@@ -1,5 +1,5 @@
 # 晨曦光伏 · 知识增强分流 MVP —— 单容器部署
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
