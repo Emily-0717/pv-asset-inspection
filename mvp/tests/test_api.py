@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]  # solar_mvp/
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-os.environ.setdefault('SOLAR_DEMO_PASSWORD', 'test-only-password-2026')
+os.environ['SOLAR_DEMO_PASSWORD'] = 'test-only-password-2026'
 
 from app.config import load_settings  # noqa: E402
 from app.db import connect  # noqa: E402
@@ -262,7 +262,8 @@ def test_harness_parse_rejects_non_json() -> None:
 
 def test_login_and_token(client: TestClient) -> None:
     """用户名口令登录后，Bearer 令牌可用；错误口令 401。"""
-    ok = client.post("/auth/login", json={"username": "viewer", "password": "test-only-password-2026"})
+    same_origin = {"Origin": "http://testserver"}
+    ok = client.post("/auth/login", headers=same_origin, json={"username": "viewer", "password": "test-only-password-2026"})
     assert ok.status_code == 200, ok.text
     assert "token" not in ok.json()["data"]
     token = client.cookies.get("solar_session")
@@ -277,14 +278,19 @@ def test_login_and_token(client: TestClient) -> None:
     assert csrf.status_code == 403
     assert csrf.json()["error"]["code"] == "CSRF_REJECTED"
 
-    bad = client.post("/auth/login", json={"username": "viewer", "password": "wrong"})
+    bad = client.post("/auth/login", headers=same_origin, json={"username": "viewer", "password": "wrong"})
     assert bad.status_code == 401
 
 
 def test_role_differs_by_token(client: TestClient) -> None:
     """同样是登录态，工程师能入库、访客 403——角色差异由后端强制。"""
     def login(name: str) -> str:
-        res = client.post("/auth/login", json={"username": name, "password": "test-only-password-2026"})
+        res = client.post(
+            "/auth/login",
+            headers={"Origin": "http://testserver"},
+            json={"username": name, "password": "test-only-password-2026"},
+        )
+        assert res.status_code == 200, res.text
         return client.cookies.get("solar_session")
 
     eng = {"Authorization": f"Bearer {login('engineer')}"}
