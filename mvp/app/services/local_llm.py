@@ -38,9 +38,10 @@ class LocalGateway:
                 ErrorCode.MODEL_DISABLED, 503,
                 "本地模型依赖未安装，请先 pip install -r requirements-studio.txt",
             ) from exc
-        self._tokenizer = AutoTokenizer.from_pretrained(self._resolve_path(), trust_remote_code=False, local_files_only=True)
+        # nosec B615: _resolve_path returns a local directory and local_files_only forbids Hub downloads.
+        self._tokenizer = AutoTokenizer.from_pretrained(self._resolve_path(), trust_remote_code=False, local_files_only=True)  # nosec B615
         self._model = AutoModelForCausalLM.from_pretrained(
-            self._resolve_path(), torch_dtype="auto", trust_remote_code=False, use_safetensors=True, local_files_only=True,
+            self._resolve_path(), torch_dtype="auto", trust_remote_code=False, use_safetensors=True, local_files_only=True,  # nosec B615
         )
         self._model.to(self.cfg.local_device)
         self._model.eval()
