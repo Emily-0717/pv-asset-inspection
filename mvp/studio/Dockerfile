@@ -17,7 +17,7 @@ RUN apt-get update \
 
 COPY requirements.txt requirements-studio.txt ./
 RUN pip install -r requirements.txt \
- && pip install --index-url https://download.pytorch.org/whl/cpu -r requirements-studio.txt
+ && pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-studio.txt
 
 COPY . .
 

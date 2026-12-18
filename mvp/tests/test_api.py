@@ -2,6 +2,7 @@
 """MVP 回归测试：认证、租户隔离、角色闸门、RAG、Harness 降级、图谱、审计。"""
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -12,7 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]  # solar_mvp/
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+os.environ['SOLAR_DEMO_PASSWORD'] = 'test-only-password-2026'
+
 from app.config import load_settings  # noqa: E402
+from app.db import connect  # noqa: E402
+from app.security import hash_key  # noqa: E402
 from app.main import create_app  # noqa: E402
 from bootstrap import bootstrap  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -53,6 +58,20 @@ def client(tmp_path_factory) -> TestClient:
         encoding="utf-8",
     )
     bootstrap(str(cfg))
+    # Install test-only API keys in the isolated temporary database.
+    conn = connect(str(tmp / "mvp.db"))
+    try:
+        test_keys = {
+            "u_platform": K_PLATFORM, "u_admin": K_ADMIN, "u_asset": K_ASSET,
+            "u_engineer": K_ENGINEER, "u_viewer": K_VIEWER, "u_other": K_OTHER,
+            "u_clean": K_CLEAN, "u_safety": K_SAFETY, "u_inspector": K_INSPECTOR,
+            "u_finance": K_FINANCE,
+        }
+        for user_id, key in test_keys.items():
+            conn.execute("UPDATE users SET api_key_hash=? WHERE user_id=?", (hash_key(key), user_id))
+        conn.commit()
+    finally:
+        conn.close()
     app = create_app(settings=load_settings(str(cfg)))
     with TestClient(app) as c:
         yield c
@@ -243,22 +262,36 @@ def test_harness_parse_rejects_non_json() -> None:
 
 def test_login_and_token(client: TestClient) -> None:
     """用户名口令登录后，Bearer 令牌可用；错误口令 401。"""
-    ok = client.post("/auth/login", json={"username": "viewer", "password": "demo1234"})
+    same_origin = {"Origin": "http://testserver"}
+    ok = client.post("/auth/login", headers=same_origin, json={"username": "viewer", "password": "test-only-password-2026"})
     assert ok.status_code == 200, ok.text
-    token = ok.json()["data"]["token"]
-    me = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert "token" not in ok.json()["data"]
+    token = client.cookies.get("solar_session")
+    assert token
+    me = client.get("/auth/me")
     assert me.status_code == 200
     assert me.json()["data"]["role"] == "viewer"
+    cookie_header = ok.headers.get("set-cookie", "").lower()
+    assert "httponly" in cookie_header
+    assert "samesite=strict" in cookie_header
+    csrf = client.post("/auth/logout", headers={"Origin": "https://attacker.example"})
+    assert csrf.status_code == 403
+    assert csrf.json()["error"]["code"] == "CSRF_REJECTED"
 
-    bad = client.post("/auth/login", json={"username": "viewer", "password": "wrong"})
+    bad = client.post("/auth/login", headers=same_origin, json={"username": "viewer", "password": "wrong"})
     assert bad.status_code == 401
 
 
 def test_role_differs_by_token(client: TestClient) -> None:
     """同样是登录态，工程师能入库、访客 403——角色差异由后端强制。"""
     def login(name: str) -> str:
-        res = client.post("/auth/login", json={"username": name, "password": "demo1234"})
-        return res.json()["data"]["token"]
+        res = client.post(
+            "/auth/login",
+            headers={"Origin": "http://testserver"},
+            json={"username": name, "password": "test-only-password-2026"},
+        )
+        assert res.status_code == 200, res.text
+        return client.cookies.get("solar_session")
 
     eng = {"Authorization": f"Bearer {login('engineer')}"}
     viewer = {"Authorization": f"Bearer {login('viewer')}"}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from urllib.parse import urlsplit
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
@@ -42,6 +43,9 @@ def create_app(settings: Settings | None = None, config_path: str | None = None)
         title="晨曦光伏 · 知识增强分流 MVP",
         version="0.1.0",
         description="只读核对 · 证据可追溯 · 人工交接（合成数据）",
+        docs_url=None if settings.app.env == "production" else "/docs",
+        redoc_url=None if settings.app.env == "production" else "/redoc",
+        openapi_url=None if settings.app.env == "production" else "/openapi.json",
         lifespan=lifespan,
         # 默认响应显式带 charset=utf-8，兼容 Windows PowerShell 5.1 的解码行为
         default_response_class=UTF8JSONResponse,
@@ -54,15 +58,44 @@ def create_app(settings: Settings | None = None, config_path: str | None = None)
     async def request_context(request: Request, call_next: Any):
         """给每个请求打 request_id 并输出一条 JSON 访问日志。"""
         request.state.request_id = new_id("req")
+        # Cookie-authenticated state changes require an exact same-origin Origin.
+        # Bearer/API-key integrations remain usable for non-browser clients.
         started = time.perf_counter()
         try:
-            response = await call_next(request)
+            csrf_rejected = False
+            if request.method not in {"GET", "HEAD", "OPTIONS"} and request.cookies.get("solar_session"):
+                has_header_credential = bool(request.headers.get("authorization") or request.headers.get("x-api-key"))
+                if not has_header_credential:
+                    origin = request.headers.get("origin")
+                    parsed_origin = urlsplit(origin) if origin else None
+                    request_host = request.headers.get("host", "")
+                    csrf_rejected = (
+                        parsed_origin is None
+                        or parsed_origin.scheme != request.url.scheme
+                        or parsed_origin.netloc != request_host
+                    )
+            if csrf_rejected:
+                response = UTF8JSONResponse(
+                    status_code=403,
+                    content={"ok": False, "data": None, "error": {
+                        "code": "CSRF_REJECTED", "msg": "请求来源校验失败"
+                    }},
+                )
+            else:
+                response = await call_next(request)
         except Exception:
             # 异常也记录耗时与路径，否则排障时缺一条最关键的日志
             logger.exception("request failed", extra={"request_id": request.state.request_id})
             raise
         latency = int((time.perf_counter() - started) * 1000)
         response.headers["X-Request-ID"] = request.state.request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        if request.url.scheme == "https":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         logger.info(
             "request",
             extra={

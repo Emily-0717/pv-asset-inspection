@@ -147,9 +147,10 @@ def neighbors(conn: sqlite3.Connection, tenant_id: str, node_id: str) -> dict[st
     for e in edges:
         ids.add(e["src_id"])
         ids.add(e["dst_id"])
+    # Only the number of placeholders is generated; all IDs remain bound SQL parameters.
     placeholders = ",".join("?" for _ in ids)
     rows = conn.execute(
-        f"SELECT * FROM wiki_nodes WHERE tenant_id=? AND node_id IN ({placeholders})",
+        f"SELECT * FROM wiki_nodes WHERE tenant_id=? AND node_id IN ({placeholders})",  # nosec B608
         (tenant_id, *ids),
     ).fetchall()
     return {"center": node_id, "nodes": [_node_row(r) for r in rows], "edges": [dict(e) for e in edges]}

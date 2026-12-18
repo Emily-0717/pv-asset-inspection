@@ -1,8 +1,9 @@
-# ModelScope Studio 额外依赖（进程内推理）
-# 版本固定：torch 2.6 + transformers 4.49 是本地实测可用的组合；hub 必须 <1，否则缺 httpcore2
-torch==2.6.0
-transformers==4.49.0
-tokenizers==0.21.4
-huggingface-hub>=0.26,<1
-accelerate>=0.34
-modelscope>=1.20
+# Optional local-model runtime dependencies for the Studio image.
+# The ModelScope Studio hosting platform does not require the Python `modelscope`
+# client package; this application loads pre-staged local models via Transformers.
+# Transformers 5.10+ includes fixes for advisories affecting the previous 4.x range.
+torch>=2.10.0
+transformers>=5.10.0,<6.0.0
+tokenizers>=0.22.0,<0.24.0
+huggingface-hub>=1.0.0,<2.0.0
+accelerate>=0.34.0

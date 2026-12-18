@@ -127,11 +127,11 @@ def hash_key(raw: str) -> str:
 
 
 def _extract_key(request: Request) -> str | None:
-    """优先请求头；HTML 视图无法自定义头，退化为 query 参数。"""
+    """仅接受请求头中的 API Key；不从 URL 查询参数读取凭据。"""
     key = request.headers.get("X-API-Key")
     if key:
         return key.strip()
-    return request.query_params.get("api_key")
+    return None
 
 
 # ---------- 登录态 ----------
@@ -237,13 +237,38 @@ def get_principal(
     request: Request,
     conn: sqlite3.Connection = Depends(get_conn),
 ) -> Principal:
-    """解析并校验调用方身份：优先 Bearer 会话，其次 X-API-Key（兼容脚本调用）。
+    """解析调用方身份：显式 Bearer 优先，其次请求头 API Key，最后浏览器会话 Cookie。
 
-    失败行为：缺凭据 401 AUTH_MISSING；无效/过期/停用 401 AUTH_INVALID。
+    不同凭据互不兜底：某种凭据被明确提供但无效时，直接拒绝，避免无效会话降级。
     """
     auth = request.headers.get("Authorization", "")
-    token = auth[7:].strip() if auth.lower().startswith("bearer ") else request.query_params.get("token")
-    session_row = None
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+        session_row = conn.execute(
+            """SELECT u.*, t.status AS tenant_status
+               FROM sessions s
+               JOIN users u ON u.user_id = s.user_id
+               JOIN tenants t ON t.tenant_id = u.tenant_id
+               WHERE s.token_hash = ? AND s.expires_at > ?""",
+            (hash_key(token), _now().isoformat().replace("+00:00", "Z")),
+        ).fetchone()
+        if session_row is not None and session_row["status"] == "active" and session_row["tenant_status"] == "active":
+            return _principal_from_row(session_row)
+        raise AppError(ErrorCode.AUTH_INVALID, 401, "登录已过期，请重新登录")
+
+    raw = _extract_key(request)
+    if raw:
+        row = conn.execute(
+            """SELECT u.*, t.status AS tenant_status
+               FROM users u JOIN tenants t ON t.tenant_id = u.tenant_id
+               WHERE u.api_key_hash = ?""",
+            (hash_key(raw),),
+        ).fetchone()
+        if row is None or row["status"] != "active" or row["tenant_status"] != "active":
+            raise AppError(ErrorCode.AUTH_INVALID, 401, "API Key 无效或已停用")
+        return _principal_from_row(row)
+
+    token = request.cookies.get("solar_session")
     if token:
         session_row = conn.execute(
             """SELECT u.*, t.status AS tenant_status
@@ -255,26 +280,9 @@ def get_principal(
         ).fetchone()
         if session_row is not None and session_row["status"] == "active" and session_row["tenant_status"] == "active":
             return _principal_from_row(session_row)
-        # 会话查不到时不立即 401，继续尝试 X-API-Key：
-        # 反向代理（分享链接网关）会改写 Authorization，或应用以多实例运行时
-        # SQLite 会话不共享；此时前端携带的有效 API Key 应能兜底完成鉴权。
+        raise AppError(ErrorCode.AUTH_INVALID, 401, "登录已过期，请重新登录")
 
-    raw = _extract_key(request)
-    if not raw:
-        if token:
-            raise AppError(ErrorCode.AUTH_INVALID, 401, "登录已过期，请重新登录")
-        raise AppError(ErrorCode.AUTH_MISSING, 401, "缺少登录令牌或 X-API-Key")
-
-    row = conn.execute(
-        """SELECT u.*, t.status AS tenant_status
-           FROM users u JOIN tenants t ON t.tenant_id = u.tenant_id
-           WHERE u.api_key_hash = ?""",
-        (hash_key(raw),),
-    ).fetchone()
-    # 未登记一律拒绝，不做"先放行后补权限"
-    if row is None or row["status"] != "active" or row["tenant_status"] != "active":
-        raise AppError(ErrorCode.AUTH_INVALID, 401, "API Key 无效或已停用")
-    return _principal_from_row(row)
+    raise AppError(ErrorCode.AUTH_MISSING, 401, "缺少登录令牌或 X-API-Key")
 
 
 def require(*caps: str) -> Callable[..., Principal]:

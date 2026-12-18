@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import html as html_lib
 import json
+import os
+import secrets
 import re
 import sys
 from pathlib import Path
@@ -20,7 +22,7 @@ from app.config import load_settings  # noqa: E402
 from app.db import connect, init_schema, new_id, now_iso  # noqa: E402
 from app.security import ROLE_POLICY, hash_key, hash_password  # noqa: E402
 
-# 演示登录账号：用户名 → 用户 ID；口令统一 demo1234（仅合成演示）
+# 演示登录账号：用户名 → 用户 ID；口令必须通过 SOLAR_DEMO_PASSWORD 显式配置
 DEMO_LOGINS = {
     "u_platform": "platform",
     "u_admin": "admin",
@@ -33,20 +35,20 @@ DEMO_LOGINS = {
     "u_viewer": "viewer",
     "u_other": "other",
 }
-DEMO_PASSWORD = "demo1234"
+DEMO_PASSWORD = os.environ.get("SOLAR_DEMO_PASSWORD", "")
 
-# 演示 Key：仅用于本地与测试；真实部署必须由管理员创建并立即轮换
+# Synthetic demo users contain no fixed API keys; random keys are stored as hashes.
 DEMO_USERS = [
-    ("u_platform", "t_platform", "平台管理员·演示", "platform_admin", "sk_platform_demo"),
-    ("u_admin", "t_solar", "租户管理员·演示", "tenant_admin", "sk_admin_demo"),
-    ("u_asset", "t_solar", "资产经理·顾明岚", "asset_manager", "sk_asset_demo"),
-    ("u_safety", "t_solar", "安全专员·傅景", "safety_officer", "sk_safety_demo"),
-    ("u_clean", "t_solar", "清洗调度·唐映秋", "cleaning_dispatcher", "sk_clean_demo"),
-    ("u_engineer", "t_solar", "数据工程·秦芮", "data_engineer", "sk_engineer_demo"),
-    ("u_inspector", "t_solar", "巡检员·林亦舟", "inspector", "sk_inspector_demo"),
-    ("u_finance", "t_solar", "财务·叶书", "finance_manager", "sk_finance_demo"),
-    ("u_viewer", "t_solar", "只读访客·演示", "viewer", "sk_viewer_demo"),
-    ("u_other", "t_other", "他站只读·演示", "viewer", "sk_other_demo"),
+    ("u_platform", "t_platform", "平台管理员·演示", "platform_admin"),
+    ("u_admin", "t_solar", "租户管理员·演示", "tenant_admin"),
+    ("u_asset", "t_solar", "资产经理·顾明岚", "asset_manager"),
+    ("u_safety", "t_solar", "安全专员·傅景", "safety_officer"),
+    ("u_clean", "t_solar", "清洗调度·唐映秋", "cleaning_dispatcher"),
+    ("u_engineer", "t_solar", "数据工程·秦芮", "data_engineer"),
+    ("u_inspector", "t_solar", "巡检员·林亦舟", "inspector"),
+    ("u_finance", "t_solar", "财务·叶书", "finance_manager"),
+    ("u_viewer", "t_solar", "只读访客·演示", "viewer"),
+    ("u_other", "t_other", "他站只读·演示", "viewer"),
 ]
 
 DOCS = [
@@ -118,7 +120,9 @@ EDGES = [
 
 
 def seed_users(conn) -> None:
-    """写入租户与用户；已存在的 user_id 跳过，保证可重复执行。"""
+    """写入隔离的合成演示用户；口令必须由部署者通过环境变量提供。"""
+    if len(DEMO_PASSWORD) < 12:
+        raise RuntimeError("演示初始化必须设置 SOLAR_DEMO_PASSWORD，且至少 12 个字符")
     conn.execute(
         "INSERT OR IGNORE INTO tenants(tenant_id, name, plan, status, created_at) VALUES(?,?,?,?,?)",
         ("t_platform", "SaaS 平台", "enterprise", "active", now_iso()),
@@ -131,20 +135,19 @@ def seed_users(conn) -> None:
         "INSERT OR IGNORE INTO tenants(tenant_id, name, plan, status, created_at) VALUES(?,?,?,?,?)",
         ("t_other", "对照租户（隔离测试）", "trial", "active", now_iso()),
     )
-    for user_id, tenant_id, name, role, key in DEMO_USERS:
+    for user_id, tenant_id, name, role in DEMO_USERS:
         tier = ROLE_POLICY.get(role, {}).get("tier", "L1")
         conn.execute(
             """INSERT OR IGNORE INTO users(user_id, tenant_id, name, role, tier, api_key_hash, status, created_at)
                VALUES(?,?,?,?,?,?,?,?)""",
-            (user_id, tenant_id, name, role, tier, hash_key(key), "active", now_iso()),
+            (user_id, tenant_id, name, role, tier, hash_key(secrets.token_urlsafe(32)), "active", now_iso()),
         )
         # 层级以角色表为准；老库此前统一写了 L1，这里纠正
         conn.execute("UPDATE users SET tier=? WHERE user_id=? AND tier<>?", (tier, user_id, tier))
-        # 老库升级：补用户名与口令哈希（只在缺失时写，避免每次启动重置口令）
+        # Explicit reseeding rotates all demo passwords and API keys, including legacy hashes.
         conn.execute(
-            """UPDATE users SET username = ?, password_hash = ?
-               WHERE user_id = ? AND (username IS NULL OR password_hash IS NULL)""",
-            (DEMO_LOGINS.get(user_id), hash_password(DEMO_PASSWORD), user_id),
+            "UPDATE users SET username=?, password_hash=?, api_key_hash=? WHERE user_id=?",
+            (DEMO_LOGINS.get(user_id), hash_password(DEMO_PASSWORD), hash_key(secrets.token_urlsafe(32)), user_id),
         )
     conn.commit()
 

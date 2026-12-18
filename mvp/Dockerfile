@@ -19,7 +19,11 @@ COPY scripts ./scripts
 COPY config.yaml run.py ./
 
 # SQLite 落在容器内 ./data；要持久化就挂卷到 /app/data
-RUN mkdir -p /app/data
+RUN useradd --create-home --uid 10001 app \
+ && mkdir -p /app/data \
+ && chown -R app:app /app
+
+USER app
 
 EXPOSE 8080
 
