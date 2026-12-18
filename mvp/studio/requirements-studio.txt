@@ -2,7 +2,7 @@
 # The ModelScope Studio hosting platform does not require the Python `modelscope`
 # client package; this application loads pre-staged local models via Transformers.
 # Transformers 5.10+ includes fixes for advisories affecting the previous 4.x range.
-torch==2.10.0
+torch==2.15.0
 transformers>=5.10.0,<6.0.0
 tokenizers>=0.22.0,<0.24.0
 huggingface-hub>=1.0.0,<2.0.0
