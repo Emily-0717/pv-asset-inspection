@@ -7,18 +7,21 @@
 
 用法：
     python scripts/check_deploy.py https://xxx.onrender.com
-    python scripts/check_deploy.py https://xxx.onrender.com --key sk_viewer_demo
+    # 演示口令来自 SOLAR_DEMO_PASSWORD；API Key 已改为随机生成，需显式传 --key
+    $env:SOLAR_DEMO_PASSWORD='...' ; python scripts/check_deploy.py https://xxx.onrender.com
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.error
 import urllib.request
 
 CHECKS: list[tuple[str, bool, str]] = []
+COOKIE = ""
 
 
 def check(name: str, passed: bool, detail: str) -> None:
@@ -32,6 +35,8 @@ def http(url: str, key: str | None = None, timeout: int = 20) -> tuple[int, byte
     req = urllib.request.Request(url, headers={"User-Agent": "deploy-check"})
     if key:
         req.add_header("X-API-Key", key)
+    if COOKIE:
+        req.add_header("Cookie", COOKIE)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, resp.read()
@@ -48,6 +53,11 @@ def post_json(url: str, payload: dict, timeout: int = 20) -> tuple[int, bytes]:
                                  headers={"Content-Type": "application/json", "User-Agent": "deploy-check"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
+            # 登录成功后服务端用 HttpOnly Cookie 维持会话，后续请求带上它
+            raw = resp.headers.get("Set-Cookie", "")
+            if raw:
+                global COOKIE
+                COOKIE = raw.split(";", 1)[0]
             return resp.status, resp.read()
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read()
@@ -76,7 +86,8 @@ def main() -> int:
     """跑完所有检查并返回退出码。"""
     parser = argparse.ArgumentParser()
     parser.add_argument("base", help="服务根地址，如 https://xxx.onrender.com")
-    parser.add_argument("--key", default="sk_viewer_demo", help="演示 API Key")
+    parser.add_argument("--key", default=os.environ.get("SOLAR_VERIFY_KEY", ""), help="API Key（可选）")
+    parser.add_argument("--password", default=os.environ.get("SOLAR_DEMO_PASSWORD", ""), help="演示账号口令")
     parser.add_argument("--wait", type=int, default=90, help="冷启动最长等待秒数")
     args = parser.parse_args()
     base = args.base.rstrip("/")
@@ -100,7 +111,7 @@ def main() -> int:
     code, body = http(base + "/login")
     check("登录页", code == 200 and "登录" in body.decode("utf-8", "ignore"), f"HTTP {code}")
 
-    code, body = post_json(base + "/auth/login", {"username": "asset", "password": "demo1234"})
+    code, body = post_json(base + "/auth/login", {"username": "asset", "password": args.password})
     try:
         role = json.loads(body)["data"]["user"]["role"]
     except Exception:

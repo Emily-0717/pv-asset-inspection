@@ -40,7 +40,7 @@ harness:
 
 security:
   session_hours: 12             # 登录令牌有效期
-  demo_password: demo1234       # 演示账号统一口令；生产必须改掉
+  # 演示口令由环境变量 SOLAR_DEMO_PASSWORD 提供（≥12 位），不写进配置文件
 
 thresholds:
   version: "2026.11-v1"         # 阈值版本，写入决策并在响应里回显

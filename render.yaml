@@ -12,6 +12,10 @@ services:
     envVars:
       - key: SOLAR_DEMO_SEED
         value: "1"
+      # 安全加固后演示账号口令不再写死：Render 会生成一个随机值，可在控制台查看。
+      # 本地显式 seed 时需自己设置同名环境变量（≥12 位）。
+      - key: SOLAR_DEMO_PASSWORD
+        generateValue: true
       # 以下四项不填也能跑（模型关闭，问答走检索摘录）；填了即启用大模型
       - key: SOLAR_MODEL_BASE_URL
         sync: false

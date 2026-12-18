@@ -63,13 +63,16 @@ mvp/
 cd mvp
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 
-python scripts\bootstrap.py        # 建表 + 灌合成样例
+$env:SOLAR_DEMO_SEED = '1'
+$env:SOLAR_DEMO_PASSWORD = '请替换为至少12位的强口令'
+python scripts\bootstrap.py        # 建表 + 灌合成样例（首次必须显式给口令）
+Remove-Item Env:SOLAR_DEMO_SEED, Env:SOLAR_DEMO_PASSWORD
 python run.py                      # http://127.0.0.1:8010
 ```
 
-打开登录页：`http://127.0.0.1:8010/login`（演示口令统一 `demo1234`）。
+打开登录页：`http://127.0.0.1:8010/login`。**系统不再提供固定演示口令，也没有一键登录卡片**；口令由 `SOLAR_DEMO_PASSWORD` 决定，演示账号用户名见下表。
 
 | 用户名 | 角色 | 登录后能看到什么 |
 |---|---|---|

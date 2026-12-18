@@ -31,7 +31,13 @@ def _seed_if_needed(settings) -> dict[str, int] | None:
     if settings.app.env != "dev":
         raise RuntimeError("禁止在非 dev 环境灌入演示数据")
     if len(os.environ.get("SOLAR_DEMO_PASSWORD", "")) < 12:
-        raise RuntimeError("请设置至少 12 个字符的 SOLAR_DEMO_PASSWORD")
+        # 兼容未配置环境变量的云平台：生成本次启动的随机口令并打印到日志，
+        # 不写死、不落库明文；要固定口令请在平台设置 SOLAR_DEMO_PASSWORD。
+        import secrets
+
+        generated = secrets.token_urlsafe(12)
+        os.environ["SOLAR_DEMO_PASSWORD"] = generated
+        print(f"[seed] SOLAR_DEMO_PASSWORD 未设置，本次随机生成演示口令：{generated}", flush=True)
     from scripts.bootstrap import bootstrap
     return bootstrap()
 
@@ -49,5 +55,9 @@ if __name__ == "__main__":
         create_app(settings=settings),
         host=host,
         port=port,
+        # 云平台（Render 等）在反向代理后：信任代理的 X-Forwarded-Proto/Host，
+        # 否则 request.url.scheme 仍是 http，CSRF 的 Origin 校验会把所有 HTTPS 请求拒掉。
+        proxy_headers=True,
+        forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "*"),
         log_config=None,  # 保留我们自己的 JSON 日志，不让 uvicorn 覆盖
     )

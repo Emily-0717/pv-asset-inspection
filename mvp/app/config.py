@@ -62,6 +62,8 @@ class ModelCfg(BaseModel):
     local_model: str = "Qwen/Qwen2.5-0.5B-Instruct"
     local_device: str = "cpu"
     local_max_new_tokens: int = Field(default=512, ge=32, le=2048)
+    # 默认禁止运行时下载模型；Studio 演示可在 config 里显式开启（trust_remote_code 始终为 False）
+    allow_model_download: bool = False
 
     base_url: str = ""
     api_key: str = ""
@@ -119,8 +121,7 @@ class SecurityCfg(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     session_hours: int = Field(default=12, ge=1, le=168)
-    # 演示口令；生产应改为强口令并接 IdP
-    demo_password: str = "demo1234"
+    # 演示口令只能来自 SOLAR_DEMO_PASSWORD 环境变量，这里不再保留默认值
 
 
 class ThresholdsCfg(BaseModel):

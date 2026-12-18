@@ -16,8 +16,9 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt requirements-studio.txt ./
-RUN pip install -r requirements.txt \
- && pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-studio.txt
+# 先单独装 CPU 版 torch（--extra-index-url 会让 pip 从 PyPI 选 CUDA 版，镜像暴涨到数 GB）
+RUN pip install --index-url https://download.pytorch.org/whl/cpu torch==2.10.0 \
+ && pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt -r requirements-studio.txt
 
 COPY . .
 

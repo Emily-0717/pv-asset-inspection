@@ -187,8 +187,11 @@ def auth_login(
     conn: sqlite3.Connection = Depends(get_conn),
 ) -> dict[str, Any]:
     """用户名口令登录；按来源地址执行 15 分钟窗口、5 次失败锁定。"""
-    client_host = request.client.host if request.client else "unknown"
-    client_key = hash_key(client_host)
+    # 限速按“来源 IP + 用户名”而不是只按 IP：反向代理后 client.host 是代理地址，
+    # 只按 IP 会让一个人故意输错 5 次就锁死所有账号（DoS）。
+    forwarded = request.headers.get("x-forwarded-for", "")
+    client_host = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "unknown")
+    client_key = hash_key(f"{client_host}|{payload.username.lower()}")
     now = time.time()
     attempt = conn.execute(
         "SELECT attempts, window_started, locked_until FROM auth_login_attempts WHERE client_key=?",
@@ -228,7 +231,9 @@ def auth_login(
         object_id=None,
         request_id=_rid(request),
     )
-    response.set_cookie(key="solar_session", value=data["token"], max_age=_settings(request).security.session_hours * 3600, httponly=True, secure=_settings(request).app.env == "production", samesite="strict", path="/")
+    # 在 HTTPS 反向代理后也要带 Secure；不能只看 app.env（Render 上常是 dev）
+    secure_cookie = request.url.scheme == "https" or _settings(request).app.env == "production"
+    response.set_cookie(key="solar_session", value=data["token"], max_age=_settings(request).security.session_hours * 3600, httponly=True, secure=secure_cookie, samesite="strict", path="/")
     return ok({"expires_at": data["expires_at"], "user": data["user"]})
 
 
