@@ -2,6 +2,7 @@
 """HTTP 路由：鉴权 → 参数校验 → 业务 → 审计 → 统一信封。"""
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import secrets
@@ -70,6 +71,41 @@ from .services.harness import Harness
 from .services.triage import advise
 
 router = APIRouter()
+
+
+def _client_ip(request: Request) -> str:
+    """Resolve the client address without trusting spoofable forwarding headers.
+
+    X-Forwarded-For is honored only when the direct TCP peer belongs to an
+    explicitly configured trusted proxy CIDR. With no configuration, use the
+    socket peer address and ignore all forwarding headers.
+    """
+    peer = request.client.host if request.client else "unknown"
+    try:
+        peer_ip = ipaddress.ip_address(peer)
+    except ValueError:
+        return peer
+
+    trusted_networks = []
+    for item in os.environ.get("SOLAR_TRUSTED_PROXY_CIDRS", "").split(","):
+        item = item.strip()
+        if not item:
+            continue
+        try:
+            trusted_networks.append(ipaddress.ip_network(item, strict=False))
+        except ValueError:
+            # Invalid proxy configuration must fail closed: do not trust XFF.
+            continue
+
+    if not any(peer_ip in network for network in trusted_networks):
+        return str(peer_ip)
+
+    forwarded = request.headers.get("x-forwarded-for", "")
+    candidate = forwarded.split(",", 1)[0].strip()
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return str(peer_ip)
 
 
 def _settings(request: Request) -> Settings:
@@ -187,10 +223,8 @@ def auth_login(
     conn: sqlite3.Connection = Depends(get_conn),
 ) -> dict[str, Any]:
     """用户名口令登录；按来源地址执行 15 分钟窗口、5 次失败锁定。"""
-    # 限速按“来源 IP + 用户名”而不是只按 IP：反向代理后 client.host 是代理地址，
-    # 只按 IP 会让一个人故意输错 5 次就锁死所有账号（DoS）。
-    forwarded = request.headers.get("x-forwarded-for", "")
-    client_host = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "unknown")
+    # 按可信解析后的来源地址 + 用户名限速；不能直接信任客户端可伪造的 X-Forwarded-For。
+    client_host = _client_ip(request)
     client_key = hash_key(f"{client_host}|{payload.username.lower()}")
     now = time.time()
     attempt = conn.execute(
