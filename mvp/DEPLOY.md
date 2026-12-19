@@ -72,6 +72,31 @@ docker build -t solar-mvp .
 - 登录失败限流目前是单实例数据库实现。多实例部署前需改为共享限流存储，并正确配置客户端 IP 的可信代理解析。
 - CSP 已为每个 HTML 响应生成随机 nonce，并要求内联 `<script>`/`<style>` 元素携带对应 nonce；`script-src`、`script-src-attr` 与 `style-src-attr` 均不允许 `unsafe-inline`。控制台原有 46 处内联点击处理器已迁移为基于 `data-action` 的事件委托，控制台和 Wiki 页面中的内联 `style` 属性也已迁移为 CSS 类；仅对受信任的动态数值/颜色使用 CSSOM 设置样式。页面未使用 `eval`/`new Function`。
 
-## 6. 安全问题报告
+## 6. SQLite 备份与恢复
+
+数据库使用 SQLite。备份必须使用 SQLite Backup API 创建一致性快照，不要在服务运行时直接复制 `mvp.db` 文件，也不要单独复制 WAL 文件。
+
+从 `mvp/` 目录执行：
+
+```bash
+# 创建新备份（目标文件必须不存在）
+python scripts/db_backup.py backup --source ./data/mvp.db --output ./backups/mvp-20261219.sqlite3
+
+# 检查备份的 SQLite 完整性和应用所需表结构
+python scripts/db_backup.py verify --source ./backups/mvp-20261219.sqlite3
+
+# 恢复前先停止应用/容器；脚本会校验备份，并为现有目标库自动创建恢复前安全副本
+python scripts/db_backup.py restore --source ./backups/mvp-20261219.sqlite3 --target ./data/mvp.db --confirm-restore
+```
+
+恢复注意事项：
+- 恢复操作前必须停止所有连接该数据库的应用进程/容器，并确认没有其他实例写入；脚本无法可靠判断远端进程是否仍在使用数据库。
+- 若目标库旁存在 `-wal` 或 `-shm` 文件，脚本会拒绝恢复。先确认服务已停止，再检查这些文件，不要未经判断直接删除。
+- 恢复前目标库会被复制到带有 `.pre-restore-` 时间戳的安全副本；若目标库本身损坏，安全副本创建失败时恢复会中止。
+- 备份文件要求目标路径不存在，避免意外覆盖；备份与临时文件尽可能限制为仅当前操作系统用户可读写（POSIX 权限 0600）。
+- 备份必须存放在独立、受访问控制且加密的持久化存储中，并定期进行异地复制和恢复演练。仓库内的备份目录不是合适的生产备份位置。
+- 该脚本验证 SQLite 完整性与必要表结构，不替代定期恢复演练、备份加密、密钥管理、RPO/RTO 设计或托管平台的持久化策略。
+
+## 7. 安全问题报告
 
 请通过仓库的 GitHub 私密漏洞报告渠道提交，不要在公开 Issue 中发布凭据、个人信息或可直接复现生产环境的敏感数据。详见仓库根目录的 `SECURITY.md`。
