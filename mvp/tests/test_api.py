@@ -594,6 +594,17 @@ def test_inspection_submit_must_match_planned_items(client: TestClient) -> None:
         json={"kind": "unit", "label": "检查清单校验单元", "unit_code": "U-CHECK"},
     )
     assert asset.status_code == 200, asset.text
+    duplicate_plan = client.post(
+        "/inspections",
+        headers=H(K_INSPECTOR),
+        json={
+            "asset_id": asset.json()["data"]["asset_id"],
+            "scheduled_at": "2026-12-19T09:00",
+            "items": ["组件外观", " 组件外观 "],
+        },
+    )
+    assert duplicate_plan.status_code == 422
+
     inspection = client.post(
         "/inspections",
         headers=H(K_INSPECTOR),
