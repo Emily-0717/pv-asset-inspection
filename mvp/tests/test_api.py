@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -676,6 +677,7 @@ def test_csp_nonces_are_applied_to_html_pages(client: TestClient) -> None:
         assert "script-src 'self' 'nonce-" in csp
         assert "style-src 'self' 'nonce-" in csp
         assert "script-src 'self' 'unsafe-inline'" not in csp
+        assert "script-src-attr 'unsafe-inline'" not in csp
         nonce = csp.split("script-src 'self' 'nonce-", 1)[1].split("'", 1)[0]
         assert f'<script nonce="{nonce}"' in response.text or "<script" not in response.text
         assert f'<style nonce="{nonce}"' in response.text or "<style" not in response.text
@@ -683,6 +685,8 @@ def test_csp_nonces_are_applied_to_html_pages(client: TestClient) -> None:
     first = client.get("/login").headers["content-security-policy"]
     second = client.get("/login").headers["content-security-policy"]
     assert first != second, "CSP nonce must be fresh for each response"
+    console_page = client.get("/console")
+    assert not re.search(r"\bon[a-z]+\s*=", console_page.text, re.IGNORECASE)
 
 
 def test_cross_tenant_document_and_wiki_boundaries(client: TestClient) -> None:
