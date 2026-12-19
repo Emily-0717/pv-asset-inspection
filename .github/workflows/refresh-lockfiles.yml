@@ -23,7 +23,7 @@ jobs:
           python-version: '3.12'
           cache: pip
       - name: Install pinned lock compiler
-        run: python -m pip install 'pip-tools==7.5.2'
+        run: python -m pip install 'pip-tools==7.7.0'
       - name: Compile runtime lock with hashes
         working-directory: mvp
         run: pip-compile --resolver=backtracking --generate-hashes --strip-extras --output-file=requirements.lock requirements.txt
