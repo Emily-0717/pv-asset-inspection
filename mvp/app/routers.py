@@ -1003,4 +1003,4 @@ code{background:#eef1ea;padding:1px 5px;border-radius:4px;font-size:12px}
 调用接口需在请求头带 <code>X-API-Key</code>；图谱页因浏览器使用 HttpOnly 会话 Cookie，禁止在 URL 中传递凭据。
 </div>
 </div></body></html>"""
-    return HTMLResponse(html)
+    return _html_response(request, html)
