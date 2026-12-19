@@ -101,7 +101,7 @@ def create_app(settings: Settings | None = None, config_path: str | None = None)
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             f"script-src 'self' 'nonce-{nonce}'; "
-            f"style-src 'self' 'nonce-{nonce}'; style-src-attr 'unsafe-inline'; "
+            f"style-src 'self' 'nonce-{nonce}'; "
             "img-src 'self' data:; connect-src 'self'; object-src 'none'; "
             "base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
         )
