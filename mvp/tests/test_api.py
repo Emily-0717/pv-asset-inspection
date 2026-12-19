@@ -642,3 +642,23 @@ def test_inspection_submit_must_match_planned_items(client: TestClient) -> None:
     assert saved["status"] == "planned"
     assert [x["name"] for x in saved["items"]] == ["组件外观", "接线盒"]
 
+def test_first_admin_bootstrap_refuses_non_production(tmp_path) -> None:
+    """生产管理员引导脚本不能在 dev/test 配置下误执行。"""
+    from app.config import Settings
+    from scripts.bootstrap_admin import provision_first_admin
+
+    db_path = tmp_path / "must-not-be-created.db"
+    settings = Settings(
+        app={"env": "dev"},
+        storage={"db_path": str(db_path), "sql_dir": str(ROOT / "app" / "sql")},
+    )
+    with pytest.raises(RuntimeError, match="仅允许 app.env=production"):
+        provision_first_admin(
+            settings,
+            username="root.operator",
+            password="a-long-test-password-for-bootstrap",
+            name="首位平台管理员",
+            tenant_name="平台租户",
+        )
+    assert not db_path.exists()
+
