@@ -11,6 +11,7 @@ WORKDIR /app
 
 # curl 用于健康检查；git 供个别模型依赖使用
 RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends curl git \
  && rm -rf /var/lib/apt/lists/*
 
