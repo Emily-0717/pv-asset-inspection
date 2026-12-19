@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import sys
 
 from pathlib import Path
@@ -71,7 +72,7 @@ def provision_first_admin(
             (
                 user_id, tenant_id, name, "platform_admin",
                 ROLE_POLICY["platform_admin"]["tier"],
-                hash_key(__import__("secrets").token_urlsafe(32)),
+                hash_key(secrets.token_urlsafe(32)),
                 "active", created_at, username, hash_password(password),
             ),
         )
