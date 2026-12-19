@@ -487,6 +487,14 @@ def test_cross_tenant_decision_and_audit_boundaries(client: TestClient) -> None:
     assert exported.status_code == 403
     assert exported.json()["error"]["code"] == "TENANT_FORBIDDEN"
 
+    # 由租户 B 管理员在本租户内创建普通用户，验证本租户审计可见自身事件。
+    own_user = client.post(
+        "/admin/users",
+        headers=other_headers,
+        json={"name": "租户B普通用户", "role": "engineer"},
+    )
+    assert own_user.status_code == 200, own_user.text
+
     audit = client.get("/audit", headers=other_headers, params={"limit": 200})
     assert audit.status_code == 200, audit.text
     audit_items = audit.json()["data"]["items"]
@@ -494,7 +502,10 @@ def test_cross_tenant_decision_and_audit_boundaries(client: TestClient) -> None:
         item["object_id"] == decision_id or item["action"] == "DECISION_CREATE"
         for item in audit_items
     )
-    assert any(item["action"] == "USER_CREATE" for item in audit_items)
+    assert any(
+        item["action"] == "USER_CREATE" and item["object_id"] == own_user.json()["data"]["user_id"]
+        for item in audit_items
+    )
 
     users = client.get("/admin/users", headers=other_headers)
     assert users.status_code == 200
