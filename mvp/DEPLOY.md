@@ -58,7 +58,7 @@ SOLAR_DEMO_SEED=1 SOLAR_DEMO_PASSWORD='<随机且仅用于演示的强口令>' p
 docker build -t solar-mvp .
 ```
 
-容器默认以非 root 用户运行。生产部署还必须配置持久化卷（挂载到 `/app/data`）、HTTPS 反向代理、可信代理头处理、备份与恢复流程，并验证健康检查。SQLite 当前按单实例/单进程设计，不要用多个副本同时写同一个数据库文件。
+容器默认以非 root 用户运行。Dockerfile 的 Python 基础镜像使用多架构 digest 固定；升级基础镜像时，应先核对官方镜像摘要与漏洞扫描结果，再在独立 PR 中更新 digest 并运行完整 Docker CI。生产部署还必须配置持久化卷（挂载到 `/app/data`）、HTTPS 反向代理、可信代理头处理、备份与恢复流程，并验证健康检查。SQLite 当前按单实例/单进程设计，不要用多个副本同时写同一个数据库文件。
 
 ## 5. 生产环境限制
 
@@ -70,7 +70,7 @@ docker build -t solar-mvp .
 - 浏览器会话使用 HttpOnly Cookie。不要把会话、API Key 或其他凭据放进 URL 查询参数；URL 可能进入浏览器历史、代理日志和分析系统。
 - Cookie/CSRF 的 Origin 校验依赖应用看到的 scheme 与 Host。Uvicorn 转发头默认只信任回环地址；使用反向代理时，必须通过 `FORWARDED_ALLOW_IPS` 显式配置代理 IP/CIDR，并通过 `SOLAR_TRUSTED_PROXY_CIDRS` 配置登录限流所用的可信代理网段。代理必须覆盖/规范化传入的转发头，不能把客户端可伪造的原始值直接透传。不要将任一可信代理配置设为 `*`，除非网络边界已严格限制所有可连接来源。
 - 登录失败限流目前是单实例数据库实现。多实例部署前需改为共享限流存储，并正确配置客户端 IP 的可信代理解析。
-- 当前 CSP 仍允许 inline script/style，以兼容现有静态页面；正式上线前应逐步改为 nonce/hash 策略并进行浏览器回归测试。
+- CSP 已为每个 HTML 响应生成随机 nonce，并要求内联 `<script>`/`<style>` 元素携带对应 nonce；`script-src` 不再允许通用 `unsafe-inline`。为兼容现有控制台，`script-src-attr` 与 `style-src-attr` 暂时仍允许内联事件/样式属性。下一步必须把控制台约 46 处内联事件处理器迁移为外部 JS 事件监听，并清除内联 style 属性，再移除这两个属性级例外。
 
 ## 6. 安全问题报告
 
