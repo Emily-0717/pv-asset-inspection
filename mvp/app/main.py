@@ -100,7 +100,7 @@ def create_app(settings: Settings | None = None, config_path: str | None = None)
         # script/style elements require a fresh per-response nonce.
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
-            f"script-src 'self' 'nonce-{nonce}'; script-src-attr 'unsafe-inline'; "
+            f"script-src 'self' 'nonce-{nonce}'; "
             f"style-src 'self' 'nonce-{nonce}'; style-src-attr 'unsafe-inline'; "
             "img-src 'self' data:; connect-src 'self'; object-src 'none'; "
             "base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
