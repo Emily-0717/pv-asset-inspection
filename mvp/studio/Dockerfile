@@ -1,6 +1,6 @@
 # ModelScope Studio（Docker 类型）镜像
 # 构建上下文 = dist/studio 目录（由 scripts/build_studio.py 生成）
-FROM python:3.12-slim
+FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
