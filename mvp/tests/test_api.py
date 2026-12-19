@@ -586,3 +586,48 @@ def test_first_admin_bootstrap_is_atomic_and_one_time(tmp_path) -> None:
             tenant_name="另一个平台租户",
         )
 
+def test_inspection_submit_must_match_planned_items(client: TestClient) -> None:
+    """巡检提交不能漏项、重复提交或夹带计划外项目。"""
+    asset = client.post(
+        "/assets",
+        headers=H(K_ENGINEER),
+        json={"kind": "unit", "label": "检查清单校验单元", "unit_code": "U-CHECK"},
+    )
+    assert asset.status_code == 200, asset.text
+    inspection = client.post(
+        "/inspections",
+        headers=H(K_INSPECTOR),
+        json={
+            "asset_id": asset.json()["data"]["asset_id"],
+            "scheduled_at": "2026-12-19T09:00",
+            "items": ["组件外观", "接线盒"],
+        },
+    )
+    assert inspection.status_code == 200, inspection.text
+    inspection_id = inspection.json()["data"]["inspection_id"]
+
+    unplanned = client.post(
+        f"/inspections/{inspection_id}/submit",
+        headers=H(K_INSPECTOR),
+        json={"results": [
+            {"name": "组件外观", "result": "ok"},
+            {"name": "未计划项目", "result": "issue", "severity": "high"},
+        ]},
+    )
+    assert unplanned.status_code == 422
+
+    duplicate = client.post(
+        f"/inspections/{inspection_id}/submit",
+        headers=H(K_INSPECTOR),
+        json={"results": [
+            {"name": "组件外观", "result": "ok"},
+            {"name": "组件外观", "result": "issue", "severity": "high"},
+        ]},
+    )
+    assert duplicate.status_code == 422
+
+    pending = client.get("/inspections", headers=H(K_INSPECTOR))
+    saved = next(x for x in pending.json()["data"]["items"] if x["inspection_id"] == inspection_id)
+    assert saved["status"] == "planned"
+    assert [x["name"] for x in saved["items"]] == ["组件外观", "接线盒"]
+
