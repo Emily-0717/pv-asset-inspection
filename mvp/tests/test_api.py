@@ -688,8 +688,8 @@ def test_csp_nonces_are_applied_to_html_pages(client: TestClient) -> None:
     assert first != second, "CSP nonce must be fresh for each response"
     for path, headers in [("/console", {}), ("/wiki/view", H(K_VIEWER))]:
         page = client.get(path, headers=headers)
-        assert not re.search(r"<[a-z][^>]*\\son[a-z]+\\s*=", page.text, re.IGNORECASE)
-        assert not re.search(r"<[a-z][^>]*\\sstyle\\s*=", page.text, re.IGNORECASE)
+        assert not re.search(r"<[a-z][^>]*\son[a-z]+\s*=", page.text, re.IGNORECASE)
+        assert not re.search(r"<[a-z][^>]*\sstyle\s*=", page.text, re.IGNORECASE)
 
 
 def test_cross_tenant_document_and_wiki_boundaries(client: TestClient) -> None:
