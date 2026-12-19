@@ -1,13 +1,33 @@
-# 本地数据与缓存不入库
+# Local data, credentials and generated artifacts
 data/
 *.db
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite3
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python environments and caches
 __pycache__/
+*.py[cod]
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 .venv/
+venv/
 vendor/
 
+# Local workbench state must never be committed
 .workbuddy/
 
+# Build outputs
 dist/
+build/
