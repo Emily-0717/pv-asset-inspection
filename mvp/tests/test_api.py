@@ -540,3 +540,49 @@ def test_demo_seed_requires_operator_supplied_password(monkeypatch, capsys) -> N
     assert capsys.readouterr().out == ""
     assert "SOLAR_DEMO_PASSWORD" not in os.environ
 
+def test_first_admin_bootstrap_is_atomic_and_one_time(tmp_path) -> None:
+    """首个管理员只能从空用户库创建一次，口令只保存哈希。"""
+    from app.config import Settings
+    from app.security import verify_password
+    from scripts.bootstrap_admin import provision_first_admin
+
+    settings = Settings(
+        app={"env": "production"},
+        storage={
+            "db_path": str(tmp_path / "bootstrap.db"),
+            "sql_dir": str(ROOT / "app" / "sql"),
+        },
+    )
+    result = provision_first_admin(
+        settings,
+        username="root.operator",
+        password="a-long-test-password-for-bootstrap",
+        name="首位平台管理员",
+        tenant_name="平台租户",
+    )
+    assert result["username"] == "root.operator"
+    assert set(result) == {"tenant_id", "user_id", "username"}
+
+    conn = connect(settings.storage.db_path)
+    try:
+        row = conn.execute(
+            "SELECT role, username, password_hash, api_key_hash FROM users WHERE user_id=?",
+            (result["user_id"],),
+        ).fetchone()
+        assert row["role"] == "platform_admin"
+        assert row["username"] == "root.operator"
+        assert verify_password("a-long-test-password-for-bootstrap", row["password_hash"])
+        assert row["password_hash"] != "a-long-test-password-for-bootstrap"
+        assert conn.execute("SELECT COUNT(*) FROM audit WHERE action='FIRST_ADMIN_PROVISION'").fetchone()[0] == 1
+    finally:
+        conn.close()
+
+    with pytest.raises(RuntimeError, match="只能执行一次"):
+        provision_first_admin(
+            settings,
+            username="second.operator",
+            password="another-long-test-password",
+            name="第二位管理员",
+            tenant_name="另一个平台租户",
+        )
+
