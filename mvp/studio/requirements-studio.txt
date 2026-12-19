@@ -1,11 +1,9 @@
 # Optional local-model runtime dependencies for the Studio image.
 # The ModelScope Studio hosting platform does not require the Python `modelscope`
 # client package; this application loads pre-staged local models via Transformers.
-# Transformers 5.10+ includes fixes for advisories affecting the previous 4.x range.
-torch==2.10.0
+# Keep versions within the supported major ranges and audit this profile in CI.
+torch>=2.13.0,<3.0.0
 transformers>=5.10.0,<6.0.0
 tokenizers>=0.22.0,<0.24.0
 huggingface-hub>=1.0.0,<2.0.0
 accelerate>=0.34.0
-# 运行时按 config.model.allow_model_download 从 ModelScope 拉取模型权重
-modelscope>=1.20
