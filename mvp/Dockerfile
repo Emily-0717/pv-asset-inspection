@@ -10,6 +10,12 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
+# Refresh Debian security updates from the configured repositories before installing app dependencies.
+# The pinned Python base image is reproducible; this step prevents shipping stale OS security packages.
+RUN apt-get update \\
+ && apt-get upgrade -y --no-install-recommends \\
+ && rm -rf /var/lib/apt/lists/*
+
 # 依赖单独一层，代码改动不会触发重装
 COPY . .
 RUN if [ -s requirements.lock ]; then \
