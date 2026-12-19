@@ -62,8 +62,6 @@ class ModelCfg(BaseModel):
     local_model: str = "Qwen/Qwen2.5-0.5B-Instruct"
     local_device: str = "cpu"
     local_max_new_tokens: int = Field(default=512, ge=32, le=2048)
-    # 默认禁止运行时下载模型；只有受控环境在审查模型来源后才可显式开启（远程代码执行始终关闭）
-    allow_model_download: bool = False
 
     base_url: str = ""
     api_key: str = ""
