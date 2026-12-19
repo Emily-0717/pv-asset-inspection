@@ -1414,7 +1414,7 @@ document.addEventListener("click", (event) => {
   const action = el.dataset.action;
   if (el.tagName === "A" || el.tagName === "BUTTON") event.preventDefault();
   const args = Object.keys(el.dataset)
-    .filter((key) => /^arg\\d+$/.test(key))
+    .filter((key) => /^arg\d+$/.test(key))
     .sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)))
     .map((key) => el.dataset[key]);
   if (action === "close-modal") { closeModal(); return; }
