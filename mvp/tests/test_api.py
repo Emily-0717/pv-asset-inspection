@@ -21,6 +21,8 @@ from app.security import hash_key  # noqa: E402
 from app.main import create_app  # noqa: E402
 from bootstrap import bootstrap  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from starlette.requests import Request  # noqa: E402
+from app.routers import _client_ip  # noqa: E402
 
 # 演示 Key 与 bootstrap.py 保持一致；仅测试环境使用
 K_PLATFORM = "sk_platform_demo"
@@ -75,6 +77,31 @@ def client(tmp_path_factory) -> TestClient:
     app = create_app(settings=load_settings(str(cfg)))
     with TestClient(app) as c:
         yield c
+
+
+
+def test_forwarded_ip_is_ignored_from_untrusted_peer(monkeypatch) -> None:
+    """客户端不能靠伪造 X-Forwarded-For 绕过登录限流。"""
+    monkeypatch.delenv("SOLAR_TRUSTED_PROXY_CIDRS", raising=False)
+    request = Request({
+        "type": "http", "http_version": "1.1", "method": "GET",
+        "scheme": "http", "path": "/", "raw_path": b"/",
+        "query_string": b"", "headers": [(b"x-forwarded-for", b"203.0.113.99")],
+        "client": ("198.51.100.10", 1234), "server": ("testserver", 80),
+    })
+    assert _client_ip(request) == "198.51.100.10"
+
+
+def test_forwarded_ip_is_used_only_for_trusted_proxy(monkeypatch) -> None:
+    """只有直连来源命中显式可信代理网段时才解析 X-Forwarded-For。"""
+    monkeypatch.setenv("SOLAR_TRUSTED_PROXY_CIDRS", "198.51.100.10/32")
+    request = Request({
+        "type": "http", "http_version": "1.1", "method": "GET",
+        "scheme": "http", "path": "/", "raw_path": b"/",
+        "query_string": b"", "headers": [(b"x-forwarded-for", b"203.0.113.99")],
+        "client": ("198.51.100.10", 1234), "server": ("testserver", 80),
+    })
+    assert _client_ip(request) == "203.0.113.99"
 
 
 def test_health(client: TestClient) -> None:
