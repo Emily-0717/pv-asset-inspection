@@ -133,6 +133,24 @@ def submit_inspection(
     if row["status"] == "submitted":
         raise AppError(ErrorCode.CONFLICT, 409, "巡检任务已提交，不能覆盖")
 
+    # 提交结果必须逐项对应创建任务时的检查清单；否则可能漏项、重复项，
+    # 或者把计划外检查内容混入历史记录。
+    try:
+        planned_items = json.loads(row["items_json"])
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise AppError(ErrorCode.INTERNAL_ERROR, 500, "巡检任务检查清单损坏") from exc
+    planned_names = [item.get("name") for item in planned_items if isinstance(item, dict)]
+    submitted_names = [item.get("name") for item in results]
+    if (
+        len(planned_names) != len(planned_items)
+        or len(submitted_names) != len(set(submitted_names))
+        or set(submitted_names) != set(planned_names)
+    ):
+        raise AppError(
+            ErrorCode.VALIDATION_FAILED, 422,
+            "提交结果必须与计划检查项完全一致，且每项只能提交一次",
+        )
+
     defects: list[dict[str, Any]] = []
     for item in results:
         if item["result"] != "issue":
