@@ -25,8 +25,9 @@ htmlcov/
 venv/
 vendor/
 
-# Local workbench state must never be committed
+# Local workbench state and machine-specific app metadata
 .workbuddy/
+.wbapp_*.genie
 
 # Build outputs
 dist/
