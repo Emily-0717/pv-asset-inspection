@@ -448,6 +448,66 @@ def _new_decision(client: TestClient) -> str:
     return res.json()["data"]["decision_id"]
 
 
+
+def test_cross_tenant_decision_and_audit_boundaries(client: TestClient) -> None:
+    """另一租户的管理员具备业务权限，但仍不能读取、审批或导出本租户的分流结论/审计。"""
+    decision_id = _new_decision(client)
+
+    created_admin = client.post(
+        "/admin/users",
+        headers=H(K_PLATFORM),
+        params={"tenant": "t_other"},
+        json={"name": "隔离测试租户管理员", "role": "tenant_admin"},
+    )
+    assert created_admin.status_code == 200, created_admin.text
+    other_admin_key = created_admin.json()["data"]["api_key"]
+    other_headers = H(other_admin_key)
+
+    listed = client.get("/triage/decisions", headers=other_headers)
+    assert listed.status_code == 200, listed.text
+    assert decision_id not in {item["decision_id"] for item in listed.json()["data"]["items"]}
+
+    detail = client.get(f"/triage/decisions/{decision_id}", headers=other_headers)
+    assert detail.status_code == 403
+    assert detail.json()["error"]["code"] == "TENANT_FORBIDDEN"
+
+    safety = client.post(
+        f"/triage/decisions/{decision_id}/safety",
+        headers=other_headers,
+        json={"result": "pass", "note": "跨租户访问测试"},
+    )
+    assert safety.status_code == 403
+    assert safety.json()["error"]["code"] == "TENANT_FORBIDDEN"
+
+    exported = client.post(
+        f"/triage/decisions/{decision_id}/export",
+        headers=other_headers,
+        json={},
+    )
+    assert exported.status_code == 403
+    assert exported.json()["error"]["code"] == "TENANT_FORBIDDEN"
+
+    audit = client.get("/audit", headers=other_headers, params={"limit": 200})
+    assert audit.status_code == 200, audit.text
+    audit_items = audit.json()["data"]["items"]
+    assert all(item["tenant_id"] != "t_solar" for item in audit_items)
+    assert not any(
+        item["object_id"] == decision_id or item["action"] == "DECISION_CREATE"
+        for item in audit_items
+    )
+
+    users = client.get("/admin/users", headers=other_headers)
+    assert users.status_code == 200
+    assert all(item["user_id"] != "u_admin" for item in users.json()["data"]["items"])
+    cross_tenant_update = client.patch(
+        "/admin/users/u_admin",
+        headers=other_headers,
+        json={"status": "disabled"},
+    )
+    assert cross_tenant_update.status_code == 403
+    assert cross_tenant_update.json()["error"]["code"] == "TENANT_FORBIDDEN"
+
+
 def test_decision_needs_both_gates(client: TestClient) -> None:
     """未过双卡点时导出必须 409；过卡点后导出成功且带水印。"""
     decision_id = _new_decision(client)
