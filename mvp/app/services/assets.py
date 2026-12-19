@@ -141,6 +141,8 @@ def submit_inspection(
         raise AppError(ErrorCode.INTERNAL_ERROR, 500, "巡检任务检查清单损坏") from exc
     planned_names = [item.get("name") for item in planned_items if isinstance(item, dict)]
     submitted_names = [item.get("name") for item in results]
+    if not all(isinstance(name, str) for name in planned_names + submitted_names):
+        raise AppError(ErrorCode.INTERNAL_ERROR, 500, "巡检任务检查项格式损坏")
     if (
         len(planned_names) != len(planned_items)
         or len(submitted_names) != len(set(submitted_names))
