@@ -19,7 +19,15 @@ jobs:
           cache: pip
           cache-dependency-path: mvp/requirements-dev.txt
       - name: Install test dependencies
-        run: python -m pip install --upgrade pip && pip install -r mvp/requirements-dev.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          if [ -s mvp/requirements-dev.lock ]; then
+            pip install --require-hashes -r mvp/requirements-dev.lock
+          else
+            pip install -r mvp/requirements-dev.txt
+          fi
       - name: Install security tools
         run: python -m pip install bandit pip-audit
       - name: Compile application and scripts
@@ -30,9 +38,17 @@ jobs:
       - name: Static analysis
         run: bandit -r mvp/app -ll
       - name: Audit default runtime dependencies
+        run: pip-audit -r mvp/requirements.lock
+        if: hashFiles('mvp/requirements.lock') != ''
+      - name: Audit default runtime dependencies (bootstrap before lock generation)
         run: pip-audit -r mvp/requirements.txt
+        if: hashFiles('mvp/requirements.lock') == ''
       - name: Audit optional Studio dependencies
+        run: pip-audit -r mvp/studio/requirements-studio.lock
+        if: hashFiles('mvp/studio/requirements-studio.lock') != ''
+      - name: Audit optional Studio dependencies (bootstrap before lock generation)
         run: pip-audit -r mvp/studio/requirements-studio.txt
+        if: hashFiles('mvp/studio/requirements-studio.lock') == ''
       - name: Build runtime Docker image
         run: docker build --pull -t solar-mvp:ci ./mvp
       - name: Smoke-test container health endpoint
