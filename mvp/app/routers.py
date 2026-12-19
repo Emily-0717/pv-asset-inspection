@@ -73,6 +73,15 @@ from .services.triage import advise
 router = APIRouter()
 
 
+def _html_response(request: Request, html: str) -> HTMLResponse:
+    """Attach the request-scoped CSP nonce to trusted inline script/style elements."""
+    nonce = getattr(request.state, "csp_nonce", None)
+    if nonce:
+        html = html.replace("<script", f'<script nonce="{nonce}"')
+        html = html.replace("<style", f'<style nonce="{nonce}"')
+    return _html_response(request, html)
+
+
 def _client_ip(request: Request) -> str:
     """Resolve the client address without trusting spoofable forwarding headers.
 
@@ -502,7 +511,7 @@ def wiki_view(
     """单文件 HTML 图视图；浏览器使用同源 HttpOnly 会话 Cookie 鉴权。"""
     # routers.py 位于 app/ 下，static 与之同级，取 parents[0]
     path = Path(__file__).resolve().parents[0] / "static" / "wiki.html"
-    return HTMLResponse(path.read_text(encoding="utf-8"))
+    return _html_response(request, path.read_text(encoding="utf-8"))
 
 
 @router.post("/agent/ask")
@@ -926,25 +935,25 @@ def export_decision(
 
 
 @router.get("/login", response_class=HTMLResponse, include_in_schema=False)
-def login_page() -> HTMLResponse:
+def login_page(request: Request) -> HTMLResponse:
     """登录页：纯静态单文件，表单提交到 /auth/login。"""
     path = Path(__file__).resolve().parents[0] / "static" / "login.html"
     return HTMLResponse(path.read_text(encoding="utf-8"))
 
 
 @router.get("/console", response_class=HTMLResponse, include_in_schema=False)
-def console_page() -> HTMLResponse:
+def console_page(request: Request) -> HTMLResponse:
     """单文件控制台：概览 / 知识库 / 资产巡检 / 分流结论。
 
     为什么不做前端工程：约束里只允许 FastAPI 返回单文件 HTML，
     所有交互用原生 fetch + 原生 DOM，免构建、免依赖。
     """
     path = Path(__file__).resolve().parents[0] / "static" / "console.html"
-    return HTMLResponse(path.read_text(encoding="utf-8"))
+    return _html_response(request, path.read_text(encoding="utf-8"))
 
 
 @router.get("/", response_class=HTMLResponse, include_in_schema=False)
-def home() -> HTMLResponse:
+def home(request: Request) -> HTMLResponse:
     """根路径入口页：裸域名直接打开时给人一个能点的页面，而不是 404。
 
     公开访问、不返回任何数据：只放三个入口链接与一句服务说明。
