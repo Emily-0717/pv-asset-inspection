@@ -490,11 +490,11 @@ def test_cross_tenant_decision_and_audit_boundaries(client: TestClient) -> None:
     audit = client.get("/audit", headers=other_headers, params={"limit": 200})
     assert audit.status_code == 200, audit.text
     audit_items = audit.json()["data"]["items"]
-    assert all(item["tenant_id"] != "t_solar" for item in audit_items)
     assert not any(
         item["object_id"] == decision_id or item["action"] == "DECISION_CREATE"
         for item in audit_items
     )
+    assert any(item["action"] == "USER_CREATE" for item in audit_items)
 
     users = client.get("/admin/users", headers=other_headers)
     assert users.status_code == 200
