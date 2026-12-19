@@ -45,7 +45,7 @@ jobs:
           set -euo pipefail
           test -s mvp/requirements.lock
           test -s mvp/studio/requirements-studio.lock
-          grep -Eq '^torch==2\\.(1[3-9]|[2-9][0-9])' mvp/studio/requirements-studio.lock
+          grep -Eq '^torch==2\.(1[3-9]|[2-9][0-9])' mvp/studio/requirements-studio.lock
       - name: Audit default runtime dependencies (hash-pinned lock)
         run: pip-audit -r mvp/requirements.lock
       - name: Audit optional Studio dependencies (hash-pinned lock)
