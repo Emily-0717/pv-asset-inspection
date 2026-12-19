@@ -63,7 +63,10 @@ docker build -t solar-mvp .
 ## 5. 生产环境限制
 
 - 将 `app.env` 设置为 `production`；生产模式会关闭 FastAPI 文档与 OpenAPI 路由。
-- `SOLAR_DEMO_SEED=1` 在非 dev 环境会被拒绝。当前仓库尚未提供完整的生产首个管理员安全引导流程；在该流程补齐并审查前，不要自行通过临时脚本或默认凭据创建公网管理员。
+- `SOLAR_DEMO_SEED=1` 在非 dev 环境会被拒绝。生产首个管理员只能通过下方的一次性 CLI 创建；应用启动不会自动创建管理员。
+- 在已保护的部署环境中，先完成数据库持久化与备份，再进入 `mvp/` 目录。通过 Secret 管理器或安全终端会话设置以下环境变量：`SOLAR_BOOTSTRAP_USERNAME`、`SOLAR_BOOTSTRAP_PASSWORD`、`SOLAR_BOOTSTRAP_NAME`、`SOLAR_BOOTSTRAP_TENANT_NAME`。初始口令必须为 16–128 个字符。
+- 执行 `python scripts/bootstrap_admin.py`。脚本仅在 `users` 表为空时，在一个 SQLite 写事务中创建平台租户、首个 `platform_admin`、密码哈希和审计记录；如果已有任何用户（包括演示用户），会拒绝执行。成功后只显示用户名和 ID，不显示密码或 API Key。
+- 初始化完成后立即从运行环境清除这四个引导变量，并通过 HTTPS 登录。请保管好初始口令；该脚本没有重置或覆盖功能。若执行失败，先检查数据库状态与备份，不要反复对真实库试运行。
 - 浏览器会话使用 HttpOnly Cookie。不要把会话、API Key 或其他凭据放进 URL 查询参数；URL 可能进入浏览器历史、代理日志和分析系统。
 - Cookie/CSRF 的 Origin 校验依赖应用看到的 scheme 与 Host。Uvicorn 转发头默认只信任回环地址；使用反向代理时，必须通过 `FORWARDED_ALLOW_IPS` 显式配置代理 IP/CIDR，并通过 `SOLAR_TRUSTED_PROXY_CIDRS` 配置登录限流所用的可信代理网段。代理必须覆盖/规范化传入的转发头，不能把客户端可伪造的原始值直接透传。不要将任一可信代理配置设为 `*`，除非网络边界已严格限制所有可连接来源。
 - 登录失败限流目前是单实例数据库实现。多实例部署前需改为共享限流存储，并正确配置客户端 IP 的可信代理解析。
