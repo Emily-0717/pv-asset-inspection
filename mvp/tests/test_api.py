@@ -515,3 +515,28 @@ def test_local_provider_enabled_without_api_key() -> None:
     cfg = ModelCfg(provider="local", local_model="Qwen/Qwen2.5-0.5B-Instruct")
     assert cfg.chat_enabled is True
     assert ModelCfg().chat_enabled is False
+
+def test_invalid_trusted_proxy_cidr_fails_closed(monkeypatch) -> None:
+    """可信代理网段配置写错时，不得因此信任客户端转发头。"""
+    monkeypatch.setenv("SOLAR_TRUSTED_PROXY_CIDRS", "not-a-network")
+    request = Request({
+        "type": "http", "http_version": "1.1", "method": "GET",
+        "scheme": "http", "path": "/", "raw_path": b"/",
+        "query_string": b"", "headers": [(b"x-forwarded-for", b"203.0.113.99")],
+        "client": ("198.51.100.10", 1234), "server": ("testserver", 80),
+    })
+    assert _client_ip(request) == "198.51.100.10"
+
+
+def test_demo_seed_requires_operator_supplied_password(monkeypatch, capsys) -> None:
+    """演示初始化不得自动生成并把登录口令写入日志。"""
+    from types import SimpleNamespace
+    from run import _seed_if_needed
+
+    monkeypatch.setenv("SOLAR_DEMO_SEED", "1")
+    monkeypatch.delenv("SOLAR_DEMO_PASSWORD", raising=False)
+    with pytest.raises(RuntimeError, match="不会将口令写入日志"):
+        _seed_if_needed(SimpleNamespace(app=SimpleNamespace(env="dev")))
+    assert capsys.readouterr().out == ""
+    assert "SOLAR_DEMO_PASSWORD" not in os.environ
+
