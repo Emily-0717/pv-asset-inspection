@@ -662,3 +662,64 @@ def test_first_admin_bootstrap_refuses_non_production(tmp_path) -> None:
         )
     assert not db_path.exists()
 
+def test_csp_nonces_are_applied_to_html_pages(client: TestClient) -> None:
+    """HTML 页面的内联 script/style 必须带逐请求 nonce；script-src 不允许 unsafe-inline。"""
+    for path, headers in [
+        ("/", {}),
+        ("/login", {}),
+        ("/console", {}),
+        ("/wiki/view", H(K_VIEWER)),
+    ]:
+        response = client.get(path, headers=headers)
+        assert response.status_code == 200, (path, response.text[:200])
+        csp = response.headers["content-security-policy"]
+        assert "script-src 'self' 'nonce-" in csp
+        assert "style-src 'self' 'nonce-" in csp
+        assert "script-src 'self' 'unsafe-inline'" not in csp
+        nonce = csp.split("script-src 'self' 'nonce-", 1)[1].split("'", 1)[0]
+        assert f'<script nonce="{nonce}"' in response.text or "<script" not in response.text
+        assert f'<style nonce="{nonce}"' in response.text or "<style" not in response.text
+
+    first = client.get("/login").headers["content-security-policy"]
+    second = client.get("/login").headers["content-security-policy"]
+    assert first != second, "CSP nonce must be fresh for each response"
+
+
+def test_cross_tenant_document_and_wiki_boundaries(client: TestClient) -> None:
+    """租户 B 不能读取租户 A 的文档正文、检索片段或图谱节点。"""
+    created_doc = client.post(
+        "/knowledge/docs",
+        headers=H(K_ENGINEER),
+        json={
+            "title": "租户隔离专用文档",
+            "content": "这是只属于租户 A 的隔离测试资料，不能被其他租户检索或读取。",
+            "doc_type": "manual",
+        },
+    )
+    assert created_doc.status_code == 200, created_doc.text
+    doc_id = created_doc.json()["data"]["doc_id"]
+
+    forbidden_doc = client.get(f"/knowledge/docs/{doc_id}", headers=H(K_OTHER))
+    assert forbidden_doc.status_code == 403
+
+    other_search = client.get(
+        "/knowledge/search", headers=H(K_OTHER), params={"q": "租户隔离专用资料"}
+    )
+    assert other_search.status_code == 200
+    assert all(item["doc_id"] != doc_id for item in other_search.json()["data"]["items"])
+
+    created_node = client.post(
+        "/wiki/nodes",
+        headers=H(K_ENGINEER),
+        json={"kind": "cause", "label": "租户 A 私有原因节点", "summary": "仅供本租户测试"},
+    )
+    assert created_node.status_code == 200, created_node.text
+    node_id = created_node.json()["data"]["node_id"]
+
+    other_graph = client.get("/wiki/graph", headers=H(K_OTHER))
+    assert other_graph.status_code == 200
+    assert node_id not in {item["node_id"] for item in other_graph.json()["data"]["nodes"]}
+
+    other_neighbors = client.get(f"/wiki/nodes/{node_id}/neighbors", headers=H(K_OTHER))
+    assert other_neighbors.status_code == 404
+
