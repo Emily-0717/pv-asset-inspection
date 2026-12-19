@@ -11,16 +11,12 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # 依赖单独一层，代码改动不会触发重装
-COPY requirements.txt requirements.lock ./
+COPY . .
 RUN if [ -s requirements.lock ]; then \
       pip install --require-hashes -r requirements.lock; \
     else \
       pip install -r requirements.txt; \
     fi
-
-COPY app ./app
-COPY scripts ./scripts
-COPY config.yaml run.py ./
 
 # SQLite 落在容器内 ./data；要持久化就挂卷到 /app/data
 RUN useradd --create-home --uid 10001 app \
