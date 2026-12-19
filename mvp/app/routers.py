@@ -938,7 +938,7 @@ def export_decision(
 def login_page(request: Request) -> HTMLResponse:
     """登录页：纯静态单文件，表单提交到 /auth/login。"""
     path = Path(__file__).resolve().parents[0] / "static" / "login.html"
-    return HTMLResponse(path.read_text(encoding="utf-8"))
+    return _html_response(request, path.read_text(encoding="utf-8"))
 
 
 @router.get("/console", response_class=HTMLResponse, include_in_schema=False)
