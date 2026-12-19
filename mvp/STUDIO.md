@@ -1,96 +1,49 @@
-# 用 ModelScope Studio 跑「进程内本地模型」（方案 B）
+# ModelScope Studio 部署说明（离线模型安全模式）
 
-目标：应用和模型都跑在 ModelScope 创空间里，模型不出域。
-代价：只能用 0.5B–1.5B 小模型，CPU 推理慢；容器重启数据会重建。
+本方案把模型推理放在 Studio 容器内。**运行时不会从模型仓库下载模型，也不会执行模型仓库提供的自定义代码。** 模型文件必须由部署者提前下载、检查并随构建包提供。
 
-## 0. 前提
+## 1. 准备目录
 
-- ModelScope 账号；
-- **阿里云账号绑定 + 实名认证**（Docker 类型创空间的硬性要求，平台规定）；
-- 能访问 `modelscope.cn`（模型从这里下载）。
+在 `mvp/` 下准备模型目录：
 
-## 1. 本地打包
+```text
+mvp/
+  models/
+    Qwen2.5-0.5B-Instruct/
+      config.json
+      tokenizer.json
+      tokenizer_config.json
+      model.safetensors
+      ...
+```
 
-在 `mvp/` 下执行：
+仅使用来源可信、版本明确且包含 safetensors 权重的模型。不要使用来源不明的 pickle 权重文件。模型目录名称应与 `studio/config.studio.yaml` 中的 `model.local_model` 一致。
+
+## 2. 构建上传包
+
+在 `mvp/` 目录执行：
 
 ```powershell
 python scripts\build_studio.py
 ```
 
-会生成 `mvp/dist/studio/`，里面是干净的上传目录：
+脚本生成 `mvp/dist/studio/`。如果没有准备 `mvp/models/`，脚本会提示；此时应用可以启动，但本地模型推理会返回明确的模型目录缺失错误。
 
-```
-dist/studio/
-├── app.py                  # 入口，监听 0.0.0.0:7860
-├── Dockerfile
-├── config.yaml             # provider: local，模型 Qwen/Qwen2.5-0.5B-Instruct
-├── requirements.txt
-├── requirements-studio.txt # torch / transformers / accelerate / modelscope
-├── app/                    # 应用代码、静态页、资料、SQL
-└── data/                   # SQLite 落盘目录
-```
+## 3. 部署前检查
 
-## 2. 新建创空间
-
-1. 打开 <https://modelscope.cn/studios/create>；
-2. 空间类型选 **Docker**（FastAPI 不属于 Gradio/Streamlit，必须走 Docker）；
-3. 端口填 **7860**（平台只允许 7860，8080 被占用）；
-4. 上传 `dist/studio/` 里的全部文件（网页上传或 git push 均可）。
-
-## 3. 构建与启动
-
-- 首次构建 10–20 分钟（要装 torch，镜像约 2–3 GB）；
-- 容器启动后监听 `0.0.0.0:7860`，入口是 `app.py`；
-- 首次调用模型会从 ModelScope 下载约 1 GB 权重，建议先预热：
-
-```powershell
-# 把 <你的空间地址> 换成实际域名
-Invoke-RestMethod https://<你的空间地址>/model/warmup -Method Post `
-  -Headers @{ 'X-API-Key' = 'sk_admin_demo' } -ContentType 'application/json' -Body '{}'
-```
-
-返回 `latency_ms` 即加载完成，之后问答约 3–10 秒。
+- 检查 `dist/studio/models/` 中只有预期模型文件。
+- 不要把 API Key、管理员密码、会话 Cookie 或数据库文件打包。
+- 通过部署平台的 Secret/Environment Variables 管理任何外部服务凭据。
+- 使用平台当前支持的 Docker 部署方式和端口设置；平台要求可能变化，请以其官方控制台提示为准。
+- 确保部署服务有持久化数据卷；否则容器重建可能导致 SQLite 数据丢失。
 
 ## 4. 验证
 
-```powershell
-Invoke-RestMethod https://<你的空间地址>/health
-Invoke-RestMethod https://<你的空间地址>/model/status -Headers @{ 'X-API-Key' = 'sk_viewer_demo' }
-```
+先访问 `/health`，再使用正常登录流程取得 HttpOnly 会话 Cookie，访问需要认证的模型状态与预热接口。不要使用旧文档中的 `sk_admin_demo`、`sk_viewer_demo` 等固定 Key；它们不是有效的生产凭据，也不应重新加入文档或代码。
 
-`/model/status` 应显示 `provider=local`、`model=Qwen/Qwen2.5-0.5B-Instruct`、`reachable=true`。
+## 5. 安全边界与限制
 
-## 5. 想换更大模型
-
-改 `config.yaml`：
-
-```yaml
-model:
-  provider: local
-  local_model: Qwen/Qwen2.5-1.5B-Instruct
-  local_max_new_tokens: 512
-```
-
-1.5B 需要约 4GB 内存，CPU 单次约 10–20 秒；0.5B 更快但回答更短。
-
-## 6. 本地已实测（2026-12-12）
-
-在 Windows + Python 3.12 + torch 2.6.0(cpu) + transformers 4.49.0 下跑通：
-
-| 项 | 结果 |
-|---|---|
-| `POST /model/warmup` | 3.7 秒（3630 ms），返回 `provider=local` |
-| `POST /agent/ask`（积灰怎么排查） | 13.9 秒，`degraded=false`，3 条引用，答案 198 字 |
-| 模型 | `Qwen/Qwen2.5-0.5B-Instruct`，`.tmp/models/Qwen2.5-0.5B` |
-
-依赖版本是踩坑后固定的：`transformers` 必须 `<5`（5.x 要求 tokenizers 0.23），`huggingface-hub` 必须 `<1`（2.x 缺 `httpcore2`）。`requirements-studio.txt` 已锁好。
-
-**回答质量**：0.5B 能给出“先看辐照门槛、再看清洗记录、最后同组对比”这类结构，但细节短、偶尔重复。要更好就换 1.5B（见第 5 节）。
-
-## 7. 已知限制（如实写进报告）
-
-1. 0.5B 模型能力有限，复杂问题容易漏依据，只适合演示；
-2. Docker 创空间需要实名，免费额度可能排队；
-3. 容器重启后 `data/mvp.db` 重建，演示数据需重新 seed（启动会幂等补齐）；
-4. 首次下载模型 1GB，构建/冷启动都慢；
-5. 这与 Render 部署是两条独立线路，数据不互通。
+- 本地模型只从 `/app/models/` 下的预置目录加载。
+- Transformers 加载时关闭 `trust_remote_code`，并要求 safetensors。
+- 模型下载、模型版本校验和恶意模型扫描属于部署前流程，不由线上应用自动完成。
+- 该方案仍需在目标平台验证镜像构建、内存占用、持久化和访问控制后才能用于真实业务。

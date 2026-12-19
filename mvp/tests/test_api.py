@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -21,6 +22,10 @@ from app.security import hash_key  # noqa: E402
 from app.main import create_app  # noqa: E402
 from bootstrap import bootstrap  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from starlette.requests import Request  # noqa: E402
+from app.routers import _client_ip  # noqa: E402
+from app.services.local_llm import LocalGateway  # noqa: E402
+from app.errors import AppError  # noqa: E402
 
 # 演示 Key 与 bootstrap.py 保持一致；仅测试环境使用
 K_PLATFORM = "sk_platform_demo"
@@ -75,6 +80,47 @@ def client(tmp_path_factory) -> TestClient:
     app = create_app(settings=load_settings(str(cfg)))
     with TestClient(app) as c:
         yield c
+
+
+
+def test_forwarded_ip_is_ignored_from_untrusted_peer(monkeypatch) -> None:
+    """客户端不能靠伪造 X-Forwarded-For 绕过登录限流。"""
+    monkeypatch.delenv("SOLAR_TRUSTED_PROXY_CIDRS", raising=False)
+    request = Request({
+        "type": "http", "http_version": "1.1", "method": "GET",
+        "scheme": "http", "path": "/", "raw_path": b"/",
+        "query_string": b"", "headers": [(b"x-forwarded-for", b"203.0.113.99")],
+        "client": ("198.51.100.10", 1234), "server": ("testserver", 80),
+    })
+    assert _client_ip(request) == "198.51.100.10"
+
+
+def test_forwarded_ip_is_used_only_for_trusted_proxy(monkeypatch) -> None:
+    """只有直连来源命中显式可信代理网段时才解析 X-Forwarded-For。"""
+    monkeypatch.setenv("SOLAR_TRUSTED_PROXY_CIDRS", "198.51.100.10/32")
+    request = Request({
+        "type": "http", "http_version": "1.1", "method": "GET",
+        "scheme": "http", "path": "/", "raw_path": b"/",
+        "query_string": b"", "headers": [(b"x-forwarded-for", b"203.0.113.99")],
+        "client": ("198.51.100.10", 1234), "server": ("testserver", 80),
+    })
+    assert _client_ip(request) == "203.0.113.99"
+
+
+
+def test_local_model_requires_pre_staged_directory(tmp_path) -> None:
+    """本地模型网关不得在运行时下载缺失模型。"""
+    from app.config import Settings
+
+    missing = tmp_path / "not-downloaded-model"
+    gateway = LocalGateway(Settings(model={"provider": "local", "local_model": str(missing)}))
+    with pytest.raises(AppError):
+        gateway._resolve_path()
+
+    model_dir = tmp_path / "prepared-model"
+    model_dir.mkdir()
+    gateway = LocalGateway(Settings(model={"provider": "local", "local_model": str(model_dir)}))
+    assert gateway._resolve_path() == str(model_dir.resolve())
 
 
 def test_health(client: TestClient) -> None:
@@ -402,6 +448,77 @@ def _new_decision(client: TestClient) -> str:
     return res.json()["data"]["decision_id"]
 
 
+
+def test_cross_tenant_decision_and_audit_boundaries(client: TestClient) -> None:
+    """另一租户的管理员具备业务权限，但仍不能读取、审批或导出本租户的分流结论/审计。"""
+    decision_id = _new_decision(client)
+
+    created_admin = client.post(
+        "/admin/users",
+        headers=H(K_PLATFORM),
+        params={"tenant": "t_other"},
+        json={"name": "隔离测试租户管理员", "role": "tenant_admin"},
+    )
+    assert created_admin.status_code == 200, created_admin.text
+    other_admin_key = created_admin.json()["data"]["api_key"]
+    other_headers = H(other_admin_key)
+
+    listed = client.get("/triage/decisions", headers=other_headers)
+    assert listed.status_code == 200, listed.text
+    assert decision_id not in {item["decision_id"] for item in listed.json()["data"]["items"]}
+
+    detail = client.get(f"/triage/decisions/{decision_id}", headers=other_headers)
+    assert detail.status_code == 403
+    assert detail.json()["error"]["code"] == "TENANT_FORBIDDEN"
+
+    safety = client.post(
+        f"/triage/decisions/{decision_id}/safety",
+        headers=other_headers,
+        json={"result": "pass", "note": "跨租户访问测试"},
+    )
+    assert safety.status_code == 403
+    assert safety.json()["error"]["code"] == "TENANT_FORBIDDEN"
+
+    exported = client.post(
+        f"/triage/decisions/{decision_id}/export",
+        headers=other_headers,
+        json={},
+    )
+    assert exported.status_code == 403
+    assert exported.json()["error"]["code"] == "TENANT_FORBIDDEN"
+
+    # 由租户 B 管理员在本租户内创建资产，验证本租户审计可见自身业务事件。
+    own_asset = client.post(
+        "/assets",
+        headers=other_headers,
+        json={"kind": "site", "label": "租户B隔离测试资产"},
+    )
+    assert own_asset.status_code == 200, own_asset.text
+
+    audit = client.get("/audit", headers=other_headers, params={"limit": 200})
+    assert audit.status_code == 200, audit.text
+    audit_items = audit.json()["data"]["items"]
+    assert not any(
+        item["object_id"] == decision_id or item["action"] == "DECISION_CREATE"
+        for item in audit_items
+    )
+    assert any(
+        item["action"] == "ASSET_CREATE" and item["object_id"] == own_asset.json()["data"]["asset_id"]
+        for item in audit_items
+    )
+
+    users = client.get("/admin/users", headers=other_headers)
+    assert users.status_code == 200
+    assert all(item["user_id"] != "u_admin" for item in users.json()["data"]["items"])
+    cross_tenant_update = client.patch(
+        "/admin/users/u_admin",
+        headers=other_headers,
+        json={"status": "disabled"},
+    )
+    assert cross_tenant_update.status_code == 403
+    assert cross_tenant_update.json()["error"]["code"] == "TENANT_FORBIDDEN"
+
+
 def test_decision_needs_both_gates(client: TestClient) -> None:
     """未过双卡点时导出必须 409；过卡点后导出成功且带水印。"""
     decision_id = _new_decision(client)
@@ -470,3 +587,265 @@ def test_local_provider_enabled_without_api_key() -> None:
     cfg = ModelCfg(provider="local", local_model="Qwen/Qwen2.5-0.5B-Instruct")
     assert cfg.chat_enabled is True
     assert ModelCfg().chat_enabled is False
+
+def test_invalid_trusted_proxy_cidr_fails_closed(monkeypatch) -> None:
+    """可信代理网段配置写错时，不得因此信任客户端转发头。"""
+    monkeypatch.setenv("SOLAR_TRUSTED_PROXY_CIDRS", "not-a-network")
+    request = Request({
+        "type": "http", "http_version": "1.1", "method": "GET",
+        "scheme": "http", "path": "/", "raw_path": b"/",
+        "query_string": b"", "headers": [(b"x-forwarded-for", b"203.0.113.99")],
+        "client": ("198.51.100.10", 1234), "server": ("testserver", 80),
+    })
+    assert _client_ip(request) == "198.51.100.10"
+
+
+def test_demo_seed_requires_operator_supplied_password(monkeypatch, capsys) -> None:
+    """演示初始化不得自动生成并把登录口令写入日志。"""
+    from types import SimpleNamespace
+    from run import _seed_if_needed
+
+    monkeypatch.setenv("SOLAR_DEMO_SEED", "1")
+    monkeypatch.delenv("SOLAR_DEMO_PASSWORD", raising=False)
+    with pytest.raises(RuntimeError, match="不会将口令写入日志"):
+        _seed_if_needed(SimpleNamespace(app=SimpleNamespace(env="dev")))
+    assert capsys.readouterr().out == ""
+    assert "SOLAR_DEMO_PASSWORD" not in os.environ
+
+def test_first_admin_bootstrap_is_atomic_and_one_time(tmp_path) -> None:
+    """首个管理员只能从空用户库创建一次，口令只保存哈希。"""
+    from app.config import Settings
+    from app.security import verify_password
+    from scripts.bootstrap_admin import provision_first_admin
+
+    settings = Settings(
+        app={"env": "production"},
+        storage={
+            "db_path": str(tmp_path / "bootstrap.db"),
+            "sql_dir": str(ROOT / "app" / "sql"),
+        },
+    )
+    result = provision_first_admin(
+        settings,
+        username="root.operator",
+        password="a-long-test-password-for-bootstrap",
+        name="首位平台管理员",
+        tenant_name="平台租户",
+    )
+    assert result["username"] == "root.operator"
+    assert set(result) == {"tenant_id", "user_id", "username"}
+
+    conn = connect(settings.storage.db_path)
+    try:
+        row = conn.execute(
+            "SELECT role, username, password_hash, api_key_hash FROM users WHERE user_id=?",
+            (result["user_id"],),
+        ).fetchone()
+        assert row["role"] == "platform_admin"
+        assert row["username"] == "root.operator"
+        assert verify_password("a-long-test-password-for-bootstrap", row["password_hash"])
+        assert row["password_hash"] != "a-long-test-password-for-bootstrap"
+        assert conn.execute("SELECT COUNT(*) FROM audit WHERE action='FIRST_ADMIN_PROVISION'").fetchone()[0] == 1
+    finally:
+        conn.close()
+
+    with pytest.raises(RuntimeError, match="只能执行一次"):
+        provision_first_admin(
+            settings,
+            username="second.operator",
+            password="another-long-test-password",
+            name="第二位管理员",
+            tenant_name="另一个平台租户",
+        )
+
+def test_inspection_submit_must_match_planned_items(client: TestClient) -> None:
+    """巡检提交不能漏项、重复提交或夹带计划外项目。"""
+    asset = client.post(
+        "/assets",
+        headers=H(K_ENGINEER),
+        json={"kind": "unit", "label": "检查清单校验单元", "unit_code": "U-CHECK"},
+    )
+    assert asset.status_code == 200, asset.text
+    duplicate_plan = client.post(
+        "/inspections",
+        headers=H(K_INSPECTOR),
+        json={
+            "asset_id": asset.json()["data"]["asset_id"],
+            "scheduled_at": "2026-12-19T09:00",
+            "items": ["组件外观", " 组件外观 "],
+        },
+    )
+    assert duplicate_plan.status_code == 422
+
+    inspection = client.post(
+        "/inspections",
+        headers=H(K_INSPECTOR),
+        json={
+            "asset_id": asset.json()["data"]["asset_id"],
+            "scheduled_at": "2026-12-19T09:00",
+            "items": ["组件外观", "接线盒"],
+        },
+    )
+    assert inspection.status_code == 200, inspection.text
+    inspection_id = inspection.json()["data"]["inspection_id"]
+
+    unplanned = client.post(
+        f"/inspections/{inspection_id}/submit",
+        headers=H(K_INSPECTOR),
+        json={"results": [
+            {"name": "组件外观", "result": "ok"},
+            {"name": "未计划项目", "result": "issue", "severity": "high"},
+        ]},
+    )
+    assert unplanned.status_code == 422
+
+    duplicate = client.post(
+        f"/inspections/{inspection_id}/submit",
+        headers=H(K_INSPECTOR),
+        json={"results": [
+            {"name": "组件外观", "result": "ok"},
+            {"name": "组件外观", "result": "issue", "severity": "high"},
+        ]},
+    )
+    assert duplicate.status_code == 422
+
+    pending = client.get("/inspections", headers=H(K_INSPECTOR))
+    saved = next(x for x in pending.json()["data"]["items"] if x["inspection_id"] == inspection_id)
+    assert saved["status"] == "planned"
+    assert [x["name"] for x in saved["items"]] == ["组件外观", "接线盒"]
+
+def test_first_admin_bootstrap_refuses_non_production(tmp_path) -> None:
+    """生产管理员引导脚本不能在 dev/test 配置下误执行。"""
+    from app.config import Settings
+    from scripts.bootstrap_admin import provision_first_admin
+
+    db_path = tmp_path / "must-not-be-created.db"
+    settings = Settings(
+        app={"env": "dev"},
+        storage={"db_path": str(db_path), "sql_dir": str(ROOT / "app" / "sql")},
+    )
+    with pytest.raises(RuntimeError, match="仅允许 app.env=production"):
+        provision_first_admin(
+            settings,
+            username="root.operator",
+            password="a-long-test-password-for-bootstrap",
+            name="首位平台管理员",
+            tenant_name="平台租户",
+        )
+    assert not db_path.exists()
+
+def test_csp_nonces_are_applied_to_html_pages(client: TestClient) -> None:
+    """HTML 页面的内联 script/style 必须带逐请求 nonce；script-src 不允许 unsafe-inline。"""
+    for path, headers in [
+        ("/", {}),
+        ("/login", {}),
+        ("/console", {}),
+        ("/wiki/view", H(K_VIEWER)),
+    ]:
+        response = client.get(path, headers=headers)
+        assert response.status_code == 200, (path, response.text[:200])
+        csp = response.headers["content-security-policy"]
+        assert "script-src 'self' 'nonce-" in csp
+        assert "style-src 'self' 'nonce-" in csp
+        assert "script-src 'self' 'unsafe-inline'" not in csp
+        assert "script-src-attr 'unsafe-inline'" not in csp
+        assert "style-src-attr" not in csp
+        nonce = csp.split("script-src 'self' 'nonce-", 1)[1].split("'", 1)[0]
+        assert f'<script nonce="{nonce}"' in response.text or "<script" not in response.text
+        assert f'<style nonce="{nonce}"' in response.text or "<style" not in response.text
+
+    first = client.get("/login").headers["content-security-policy"]
+    second = client.get("/login").headers["content-security-policy"]
+    assert first != second, "CSP nonce must be fresh for each response"
+    for path, headers in [("/console", {}), ("/wiki/view", H(K_VIEWER))]:
+        page = client.get(path, headers=headers)
+        assert not re.search(r"<[a-z][^>]*\son[a-z]+\s*=", page.text, re.IGNORECASE)
+        assert not re.search(r"<[a-z][^>]*\sstyle\s*=", page.text, re.IGNORECASE)
+
+
+def test_cross_tenant_document_and_wiki_boundaries(client: TestClient) -> None:
+    """租户 B 不能读取租户 A 的文档正文、检索片段或图谱节点。"""
+    created_doc = client.post(
+        "/knowledge/docs",
+        headers=H(K_ENGINEER),
+        json={
+            "title": "租户隔离专用文档",
+            "content": "这是只属于租户 A 的隔离测试资料，不能被其他租户检索或读取。",
+            "doc_type": "manual",
+        },
+    )
+    assert created_doc.status_code == 200, created_doc.text
+    doc_id = created_doc.json()["data"]["doc_id"]
+
+    forbidden_doc = client.get(f"/knowledge/docs/{doc_id}", headers=H(K_OTHER))
+    assert forbidden_doc.status_code == 403
+
+    other_search = client.get(
+        "/knowledge/search", headers=H(K_OTHER), params={"q": "租户隔离专用资料"}
+    )
+    assert other_search.status_code == 200
+    assert all(item["doc_id"] != doc_id for item in other_search.json()["data"]["items"])
+
+    created_node = client.post(
+        "/wiki/nodes",
+        headers=H(K_ENGINEER),
+        json={"kind": "cause", "label": "租户 A 私有原因节点", "summary": "仅供本租户测试"},
+    )
+    assert created_node.status_code == 200, created_node.text
+    node_id = created_node.json()["data"]["node_id"]
+
+    other_graph = client.get("/wiki/graph", headers=H(K_OTHER))
+    assert other_graph.status_code == 200
+    assert node_id not in {item["node_id"] for item in other_graph.json()["data"]["nodes"]}
+
+    other_neighbors = client.get(f"/wiki/nodes/{node_id}/neighbors", headers=H(K_OTHER))
+    assert other_neighbors.status_code == 404
+
+def test_cross_tenant_asset_inspection_and_defect_lists(client: TestClient) -> None:
+    """租户 B 的只读用户不能在列表接口看到租户 A 的资产、巡检或缺陷。"""
+    asset = client.post(
+        "/assets",
+        headers=H(K_ENGINEER),
+        json={"kind": "unit", "label": "隔离资产测试单元", "unit_code": "TENANT-A-ONLY"},
+    )
+    assert asset.status_code == 200, asset.text
+    asset_id = asset.json()["data"]["asset_id"]
+
+    inspection = client.post(
+        "/inspections",
+        headers=H(K_INSPECTOR),
+        json={
+            "asset_id": asset_id,
+            "scheduled_at": "2026-12-19T10:00",
+            "items": ["外观检查", "接线检查"],
+        },
+    )
+    assert inspection.status_code == 200, inspection.text
+    inspection_id = inspection.json()["data"]["inspection_id"]
+
+    submitted = client.post(
+        f"/inspections/{inspection_id}/submit",
+        headers=H(K_INSPECTOR),
+        json={"results": [
+            {"name": "外观检查", "result": "issue", "severity": "high", "note": "租户隔离测试缺陷"},
+            {"name": "接线检查", "result": "ok"},
+        ]},
+    )
+    assert submitted.status_code == 200, submitted.text
+    defect_ids = {item["defect_id"] for item in submitted.json()["data"]["defects"]}
+    assert defect_ids
+
+    other_assets = client.get("/assets", headers=H(K_OTHER))
+    other_inspections = client.get("/inspections", headers=H(K_OTHER))
+    other_defects = client.get("/defects", headers=H(K_OTHER))
+    assert other_assets.status_code == 200, other_assets.text
+    assert other_inspections.status_code == 200, other_inspections.text
+    assert other_defects.status_code == 200, other_defects.text
+    assert asset_id not in {item["asset_id"] for item in other_assets.json()["data"]["items"]}
+    assert inspection_id not in {
+        item["inspection_id"] for item in other_inspections.json()["data"]["items"]
+    }
+    assert defect_ids.isdisjoint({
+        item["defect_id"] for item in other_defects.json()["data"]["items"]
+    })
+

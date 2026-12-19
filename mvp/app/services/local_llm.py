@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import time
 from pathlib import Path
 from typing import Any
@@ -47,29 +46,14 @@ class LocalGateway:
         self._model.eval()
 
     def _resolve_path(self) -> str:
-        """优先用本地目录；只有显式开启 allow_model_download 时才从 ModelScope 拉取。
-
-        默认不联网下载（供应链安全）；Studio 演示在 config 里打开开关，
-        且始终 trust_remote_code=False、use_safetensors=True。
-        """
+        """只加载预先准备并审查过的本地模型目录，绝不在运行时联网下载。"""
         model_path = Path(self.cfg.local_model).expanduser().resolve()
-        if model_path.is_dir():
-            return str(model_path)
-        if not self.cfg.allow_model_download:
+        if not model_path.is_dir():
             raise AppError(
                 ErrorCode.MODEL_DISABLED, 503,
-                "本地模型目录不存在；请先离线准备模型，或在 config 中开启 model.allow_model_download",
+                "本地模型目录不存在；请先准备模型文件并将 local_model 指向该目录",
             )
-        try:
-            from modelscope import snapshot_download
-
-            cache = os.environ.get("MODELSCOPE_CACHE", "/app/.cache/modelscope")
-            return snapshot_download(self.cfg.local_model, cache_dir=cache)
-        except Exception as exc:  # 下载失败不静默，转人工看日志
-            raise AppError(
-                ErrorCode.MODEL_DISABLED, 503,
-                "模型下载失败，请检查网络或改为离线预置（model.allow_model_download=false）",
-            ) from exc
+        return str(model_path)
 
     def _generate(self, messages: list[dict[str, str]]) -> str:
         """同步生成：套 chat 模板 → 生成 → 去掉输入部分。"""

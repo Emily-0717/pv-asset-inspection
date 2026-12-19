@@ -31,13 +31,9 @@ def _seed_if_needed(settings) -> dict[str, int] | None:
     if settings.app.env != "dev":
         raise RuntimeError("禁止在非 dev 环境灌入演示数据")
     if len(os.environ.get("SOLAR_DEMO_PASSWORD", "")) < 12:
-        # 兼容未配置环境变量的云平台：生成本次启动的随机口令并打印到日志，
-        # 不写死、不落库明文；要固定口令请在平台设置 SOLAR_DEMO_PASSWORD。
-        import secrets
-
-        generated = secrets.token_urlsafe(12)
-        os.environ["SOLAR_DEMO_PASSWORD"] = generated
-        print(f"[seed] SOLAR_DEMO_PASSWORD 未设置，本次随机生成演示口令：{generated}", flush=True)
+        # 不自动生成并打印口令：日志可能被云平台、监控或协作者读取。
+        # 演示环境必须由操作者通过 Secret/环境变量显式提供。
+        raise RuntimeError("请先设置 SOLAR_DEMO_PASSWORD（至少 12 个字符）；不会将口令写入日志")
     from scripts.bootstrap import bootstrap
     return bootstrap()
 
@@ -58,6 +54,7 @@ if __name__ == "__main__":
         # 云平台（Render 等）在反向代理后：信任代理的 X-Forwarded-Proto/Host，
         # 否则 request.url.scheme 仍是 http，CSRF 的 Origin 校验会把所有 HTTPS 请求拒掉。
         proxy_headers=True,
-        forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "*"),
+        # 默认只信任本机代理；容器/云平台必须显式配置代理 IP 或 CIDR，禁止默认信任任意来源。
+        forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1,::1"),
         log_config=None,  # 保留我们自己的 JSON 日志，不让 uvicorn 覆盖
     )
