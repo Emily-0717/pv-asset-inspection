@@ -11,8 +11,12 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # 依赖单独一层，代码改动不会触发重装
-COPY requirements.txt ./
-RUN pip install -r requirements.txt
+COPY requirements.txt requirements.lock ./
+RUN if [ -s requirements.lock ]; then \
+      pip install --require-hashes -r requirements.lock; \
+    else \
+      pip install -r requirements.txt; \
+    fi
 
 COPY app ./app
 COPY scripts ./scripts
