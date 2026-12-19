@@ -139,6 +139,8 @@ def submit_inspection(
         planned_items = json.loads(row["items_json"])
     except (TypeError, json.JSONDecodeError) as exc:
         raise AppError(ErrorCode.INTERNAL_ERROR, 500, "巡检任务检查清单损坏") from exc
+    if not isinstance(planned_items, list):
+        raise AppError(ErrorCode.INTERNAL_ERROR, 500, "巡检任务检查清单格式损坏")
     planned_names = [item.get("name") for item in planned_items if isinstance(item, dict)]
     submitted_names = [item.get("name") for item in results]
     if not all(isinstance(name, str) for name in planned_names + submitted_names):
