@@ -147,6 +147,8 @@ def submit_inspection(
         raise AppError(ErrorCode.INTERNAL_ERROR, 500, "巡检任务检查项格式损坏")
     if (
         len(planned_names) != len(planned_items)
+        or len(planned_names) != len(set(planned_names))
+        or len(submitted_names) != len(planned_names)
         or len(submitted_names) != len(set(submitted_names))
         or set(submitted_names) != set(planned_names)
     ):
