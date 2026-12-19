@@ -37,6 +37,8 @@ def provision_first_admin(
     username = username.strip()
     name = name.strip()
     tenant_name = tenant_name.strip()
+    if settings.app.env != "production":
+        raise RuntimeError("首个生产管理员初始化仅允许 app.env=production")
     if not _USERNAME.fullmatch(username):
         raise ValueError("用户名须为 3–40 位字母、数字、点、下划线或连字符")
     if not 16 <= len(password) <= 128:
