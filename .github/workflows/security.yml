@@ -33,3 +33,22 @@ jobs:
         run: pip-audit -r mvp/requirements.txt
       - name: Audit optional Studio dependencies
         run: pip-audit -r mvp/studio/requirements-studio.txt
+      - name: Build runtime Docker image
+        run: docker build --pull -t solar-mvp:ci ./mvp
+      - name: Smoke-test container health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker run -d --rm -p 127.0.0.1:18080:8080 solar-mvp:ci)"
+          cleanup() { docker rm -f "$container_id" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18080/health; then
+              echo
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs "$container_id"
+          echo "Container did not become healthy within 60 seconds" >&2
+          exit 1
