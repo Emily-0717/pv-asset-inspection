@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from contextlib import closing
 import sqlite3
 import tempfile
 import uuid
@@ -47,7 +48,7 @@ def verify_database(path: str | Path) -> None:
     if db_path.stat().st_size == 0:
         raise BackupError(f"Database is empty: {db_path}")
     try:
-        with _readonly_connection(db_path) as conn:
+        with closing(_readonly_connection(db_path)) as conn:
             result = conn.execute("PRAGMA integrity_check").fetchone()
             if not result or result[0] != "ok":
                 raise BackupError(f"SQLite integrity_check failed: {result!r}")
@@ -95,10 +96,11 @@ def backup_database(source: str | Path, destination: str | Path) -> Path:
     temp_path = Path(temp_name)
     try:
         os.chmod(temp_path, 0o600)
-        with _readonly_connection(source_path) as source_conn:
-            with sqlite3.connect(temp_path, timeout=10) as target_conn:
+        with closing(_readonly_connection(source_path)) as source_conn:
+            with closing(sqlite3.connect(temp_path, timeout=10)) as target_conn:
                 source_conn.backup(target_conn)
                 target_conn.execute("PRAGMA journal_mode=DELETE")
+                target_conn.commit()
         verify_database(temp_path)
         _fsync_file(temp_path)
         # Hard-link publication is atomic and fails rather than replacing a
