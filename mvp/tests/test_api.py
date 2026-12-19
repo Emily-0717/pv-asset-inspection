@@ -723,3 +723,51 @@ def test_cross_tenant_document_and_wiki_boundaries(client: TestClient) -> None:
     other_neighbors = client.get(f"/wiki/nodes/{node_id}/neighbors", headers=H(K_OTHER))
     assert other_neighbors.status_code == 404
 
+def test_cross_tenant_asset_inspection_and_defect_lists(client: TestClient) -> None:
+    """租户 B 的只读用户不能在列表接口看到租户 A 的资产、巡检或缺陷。"""
+    asset = client.post(
+        "/assets",
+        headers=H(K_ENGINEER),
+        json={"kind": "unit", "label": "隔离资产测试单元", "unit_code": "TENANT-A-ONLY"},
+    )
+    assert asset.status_code == 200, asset.text
+    asset_id = asset.json()["data"]["asset_id"]
+
+    inspection = client.post(
+        "/inspections",
+        headers=H(K_INSPECTOR),
+        json={
+            "asset_id": asset_id,
+            "scheduled_at": "2026-12-19T10:00",
+            "items": ["外观检查", "接线检查"],
+        },
+    )
+    assert inspection.status_code == 200, inspection.text
+    inspection_id = inspection.json()["data"]["inspection_id"]
+
+    submitted = client.post(
+        f"/inspections/{inspection_id}/submit",
+        headers=H(K_INSPECTOR),
+        json={"results": [
+            {"name": "外观检查", "result": "issue", "severity": "high", "note": "租户隔离测试缺陷"},
+            {"name": "接线检查", "result": "ok"},
+        ]},
+    )
+    assert submitted.status_code == 200, submitted.text
+    defect_ids = {item["defect_id"] for item in submitted.json()["data"]["defects"]}
+    assert defect_ids
+
+    other_assets = client.get("/assets", headers=H(K_OTHER))
+    other_inspections = client.get("/inspections", headers=H(K_OTHER))
+    other_defects = client.get("/defects", headers=H(K_OTHER))
+    assert other_assets.status_code == 200, other_assets.text
+    assert other_inspections.status_code == 200, other_inspections.text
+    assert other_defects.status_code == 200, other_defects.text
+    assert asset_id not in {item["asset_id"] for item in other_assets.json()["data"]["items"]}
+    assert inspection_id not in {
+        item["inspection_id"] for item in other_inspections.json()["data"]["items"]
+    }
+    assert defect_ids.isdisjoint({
+        item["defect_id"] for item in other_defects.json()["data"]["items"]
+    })
+
