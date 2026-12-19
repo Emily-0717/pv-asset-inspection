@@ -79,7 +79,7 @@ def _html_response(request: Request, html: str) -> HTMLResponse:
     if nonce:
         html = html.replace("<script", f'<script nonce="{nonce}"')
         html = html.replace("<style", f'<style nonce="{nonce}"')
-    return _html_response(request, html)
+    return HTMLResponse(html)
 
 
 def _client_ip(request: Request) -> str:
