@@ -238,6 +238,19 @@
     .askbar button{width:100%}
   }
   @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+  /* CSP-safe utility classes; keep presentation in stylesheets, not HTML attributes. */
+  .kpi-role{font-size:var(--f-h1)}
+  .more-compact{border-top:0;margin-top:0;padding-top:0}
+  .mt-s1{margin-top:var(--s1)} .mt-s2{margin-top:var(--s2)} .mt-s3{margin-top:var(--s3)}
+  .mt-s4{margin-top:var(--s4)} .mb-s2{margin-bottom:var(--s2)} .mb-s3{margin-bottom:var(--s3)}
+  .mb-s4{margin-bottom:var(--s4)} .mt-8{margin-top:8px} .mt-10{margin-top:10px} .mt-12{margin-top:12px}
+  .input-flex{flex:1;min-width:0}
+  .input-note{width:100%;min-width:120px}
+  .search-result-card{margin-top:var(--s2);cursor:pointer}
+  .row-between{justify-content:space-between}
+  .conf-bar i{width:0}
+
 </style>
 <style>
 /* 主题覆盖：从绿色改为蓝色，整体放大一档，提升可读性 */
@@ -396,7 +409,7 @@ function fmtTime(s) {
 function confBar(v) {
   if (v == null) return `<span class="badge neutral">${ICON.alert}<span>证据不足</span></span>`;
   const w = Math.max(0, Math.min(100, Math.round(v * 100)));
-  return `<span class="conf"><span class="conf-bar"><i style="width:${w}%"></i></span>` +
+  return `<span class="conf"><span class="conf-bar"><i data-width="${w}"></i></span>` +
          `<span class="num">${v.toFixed(2)}</span></span>`;
 }
 
@@ -618,12 +631,12 @@ const app = {
           </div>`).join("")}</div>` : `
           <div class="card kpi-card">
             <div class="label">你的岗位</div>
-            <div class="kpi" style="font-size:var(--f-h1)">${esc(ROLE_LABEL[state.me.role] || state.me.role)}</div>
+            <div class="kpi kpi-role">${esc(ROLE_LABEL[state.me.role] || state.me.role)}</div>
             <div class="hint">当前身份以只读 / 查询为主，没有待办队列。可用入口见上方导航。</div>
           </div>`}
 
         <div class="card">
-          <details class="more" style="border-top:0;margin-top:0;padding-top:0">
+          <details class="more more-compact">
             <summary>权限明细 · ${state.me.caps.length} 项<span class="muted">没有的入口不显示，直接调接口也会被 403 拦下</span></summary>
             <div class="body caps">${state.me.caps.map(c => `<span class="tag">${esc(CAP_LABEL[c] || c)}</span>`).join("")}</div>
           </details>
@@ -641,7 +654,7 @@ const app = {
           <input id="q" placeholder="例如：积灰怎么排查？限发和故障怎么区分？" aria-label="你的问题" />
           <button class="primary" id="send" data-action="app.ask">提问</button>
         </div>
-        <div class="hint" style="margin-top:var(--s2)">回答会附引用，可点开看原文；模型未启用时返回知识库摘录。回答不构成最终结论。</div>
+        <div class="hint mt-s2">回答会附引用，可点开看原文；模型未启用时返回知识库摘录。回答不构成最终结论。</div>
       </div>`;
     app.renderChat();
     document.getElementById("q").addEventListener("keydown", e => { if (e.key === "Enter") app.ask(); });
@@ -718,10 +731,10 @@ const app = {
         <div class="card">
           <div class="card-head"><h2>检索</h2></div>
           <div class="row">
-            <input id="kq" style="flex:1;min-width:0" placeholder="输入关键词，例如 积灰 / 限发 / 基线" aria-label="检索关键词" />
+            <input id="kq" class="input-flex" placeholder="输入关键词，例如 积灰 / 限发 / 基线" aria-label="检索关键词" />
             <button class="primary" data-action="app.kSearch">检索</button>
           </div>
-          <div id="kRes" style="margin-top:var(--s3)"></div>
+          <div id="kRes" class="mt-s3"></div>
         </div>
         ${can("knowledge:write") ? `
         <div class="card">
@@ -735,7 +748,7 @@ const app = {
                 <option value="case">案例</option><option value="faq">FAQ</option>
               </select></label>
           </div>
-          <label class="field" style="margin-top:var(--s3)">
+          <label class="field mt-s3">
             <span class="field-label">正文<span class="unit">不少于 20 字</span></span>
             <textarea id="kContent" rows="5" placeholder="写下排查步骤、判据与需要补的材料"></textarea>
           </label>
@@ -756,12 +769,12 @@ const app = {
     try {
       const d = await api("/knowledge/search?top_k=6&q=" + encodeURIComponent(q));
       box.innerHTML = d.items.length ? d.items.map(it => `
-        <div class="card" style="margin-top:var(--s2);cursor:pointer" data-action="app.docDetail" data-arg0="${esc(it.doc_id)}">
-          <div class="row" style="justify-content:space-between">
+        <div class="card search-result-card" data-action="app.docDetail" data-arg0="${esc(it.doc_id)}">
+          <div class="row row-between">
             <b>${esc(it.title)}</b>
             <span class="muted">点击看原文 →</span>
           </div>
-          <div class="hint" style="margin-top:var(--s1)">${esc(it.snippet)}</div>
+          <div class="hint mt-s1">${esc(it.snippet)}</div>
         </div>`).join("") : '<div class="empty">没有命中，换个关键词试试</div>';
     } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   },
@@ -867,7 +880,7 @@ const app = {
           <label class="field"><span class="field-label">计划时间</span>
             <input id="iTime" type="datetime-local" /></label>
         </div>
-        <label class="field" style="margin-top:var(--s3)">
+        <label class="field mt-s3">
           <span class="field-label">检查项<span class="unit">用逗号分隔</span></span>
           <input id="iItems" placeholder="例如：组件外观, 热斑, 接线盒" /></label>
       </div>
@@ -893,7 +906,7 @@ const app = {
       { h: esc(it.name), cls: "strong" },
       `<select id="r${idx}" aria-label="结果"><option value="ok">正常</option><option value="issue">有问题</option></select>`,
       `<select id="s${idx}" aria-label="严重度"><option value="low">低</option><option value="medium" selected>中</option><option value="high">高</option></select>`,
-      `<input id="n${idx}" placeholder="说明" style="width:100%;min-width:120px" aria-label="说明" />`,
+      `<input id="n${idx}" class="input-note" placeholder="说明" aria-label="说明" />`,
     ]);
     modal(`<div class="m-head"><h3>提交巡检结果</h3>
         <div class="sub">标记「有问题」且严重度为高/中的项会自动生成缺陷</div></div>
@@ -1011,12 +1024,12 @@ const app = {
         <div class="sub">${esc(d.decision_id)} · 阈值 ${esc(d.threshold_version)}</div>
       </div>
       <div class="m-body">
-        <div class="row" style="margin-bottom:var(--s4)">
+        <div class="row mb-s4">
           ${badge("decision", d.status)}${badge("safety", d.safety.status)}${badge("confirm", d.confirm.status)}
         </div>
         ${tbl([{ t: "#", cls: "num" }, { t: "候选原因" }, { t: "置信度", cls: "num" }, { t: "证据 / 待补" }],
               candRows, "没有候选原因")}
-        <div class="hint" style="margin-top:var(--s4)">
+        <div class="hint mt-s4">
           首位候选：${esc(CAUSE_LABEL[top] || top || "—")}，这类结论应由
           <b>${esc(ROLE_LABEL[confirmRole] || confirmRole)}</b> 确认。
           ${canConfirm || isSafety ? "" : "当前身份看不到对应按钮，是权限设计如此。"}
@@ -1134,7 +1147,7 @@ const app = {
       <div class="stack">
         <div class="card">
           <div class="card-head"><h2>T/R/C 指标口径</h2></div>
-          <div class="hint" style="margin-bottom:var(--s3)">${esc(d.note)}</div>
+          <div class="hint mb-s3">${esc(d.note)}</div>
           ${tbl([{ t: "编码" }, { t: "指标" }, { t: "分子 / 分母" }, { t: "时间窗" }, { t: "来源" },
                   { t: "责任人" }, { t: "状态" }], rows, "暂无指标", { scroll: true })}
         </div>
@@ -1188,7 +1201,7 @@ const app = {
       modal(`<div class="m-head"><h3>用户已创建</h3>
           <div class="sub">${esc(name)} · ${esc(ROLE_LABEL[d.role] || d.role)}</div></div>
         <div class="m-body">
-          <div class="hint" style="margin-bottom:var(--s2)">API Key 只显示这一次，关闭后无法再查看：</div>
+          <div class="hint mb-s2">API Key 只显示这一次，关闭后无法再查看：</div>
           <pre>${esc(d.api_key)}</pre>
         </div>
         <div class="m-foot"><span class="sp"></span>
@@ -1219,7 +1232,7 @@ const app = {
         <label class="field"><span class="field-label">新角色</span>
           <select id="newRole">${roles.map(r =>
             `<option value="${r}"${r === current ? " selected" : ""}>${esc(ROLE_LABEL[r] || r)}</option>`).join("")}</select></label>
-        <div class="hint" style="margin-top:var(--s3)">角色决定可用的功能入口与可确认的结论类型，修改会记入审计。</div>
+        <div class="hint mt-s3">角色决定可用的功能入口与可确认的结论类型，修改会记入审计。</div>
       </div>
       <div class="m-foot"><button data-action="close-modal">取消</button>
         <button class="primary" data-action="app.doChangeRole" data-arg0="${userId}">保存</button></div>`);
@@ -1378,7 +1391,7 @@ app.viewOverview = async function (v) {
     <div class="card hero">
       <h2>${esc(state.me.name)}</h2>
       <p>${esc(cfg.desc)}</p>
-      <div class="row" style="margin-top:12px">
+      <div class="row mt-12">
         <span class="tag">${ROLE_LABEL[state.me.role] || state.me.role}</span>
         <span class="tag">${esc(cfg.tagline)}</span>
         <span class="tag">阈值 ${esc(h ? h.threshold_version : "-")}</span>
@@ -1395,18 +1408,36 @@ app.viewOverview = async function (v) {
       <div class="row"><b>${esc(cfg.tagline)} · 待办</b><span class="sp"></span>
         ${cfg.actions.map(([label, tab]) => `<button class="${label.includes("发起") || label.includes("去") ? "primary" : ""}"
           data-action="app.go" data-arg0="${tab}">${esc(label)}</button>`).join("")}</div>
-      <div style="margin-top:12px">${cfg.list()}</div>
+      <div class="mt-12">${cfg.list()}</div>
     </div>
 
     <div class="card">
       <b>你的权限</b>
-      <div class="caps" style="margin-top:10px">${caps}</div>
-      <div class="muted" style="margin-top:8px">没有的入口不会显示；直接调接口也会被后端 403 拦下。</div>
+      <div class="caps mt-10">${caps}</div>
+      <div class="muted mt-8">没有的入口不会显示；直接调接口也会被后端 403 拦下。</div>
     </div>`;
 };
 
 
 /* All dynamic UI actions are delegated here. No inline event attributes or eval. */
+
+/* Apply trusted numeric presentation values through CSSOM, not parsed style attributes. */
+function applyDynamicPresentation(root = document) {
+  root.querySelectorAll("[data-width]").forEach(el => {
+    const value = Number(el.dataset.width);
+    if (Number.isFinite(value)) el.style.width = Math.max(0, Math.min(100, value)) + "%";
+  });
+}
+const presentationObserver = new MutationObserver(records => {
+  for (const record of records) for (const node of record.addedNodes) {
+    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+    if (node.matches("[data-width]")) applyDynamicPresentation(node.parentElement || document);
+    else if (node.querySelector?.("[data-width]")) applyDynamicPresentation(node);
+  }
+});
+presentationObserver.observe(document.documentElement, { childList: true, subtree: true });
+applyDynamicPresentation();
+
 document.addEventListener("click", (event) => {
   const target = event.target;
   const el = target && target.closest ? target.closest("[data-action]") : null;
