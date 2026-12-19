@@ -23,6 +23,8 @@ from bootstrap import bootstrap  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from starlette.requests import Request  # noqa: E402
 from app.routers import _client_ip  # noqa: E402
+from app.services.local_llm import LocalGateway  # noqa: E402
+from app.errors import AppError  # noqa: E402
 
 # 演示 Key 与 bootstrap.py 保持一致；仅测试环境使用
 K_PLATFORM = "sk_platform_demo"
@@ -102,6 +104,22 @@ def test_forwarded_ip_is_used_only_for_trusted_proxy(monkeypatch) -> None:
         "client": ("198.51.100.10", 1234), "server": ("testserver", 80),
     })
     assert _client_ip(request) == "203.0.113.99"
+
+
+
+def test_local_model_requires_pre_staged_directory(tmp_path) -> None:
+    """本地模型网关不得在运行时下载缺失模型。"""
+    from app.config import Settings
+
+    missing = tmp_path / "not-downloaded-model"
+    gateway = LocalGateway(Settings(model={"provider": "local", "local_model": str(missing)}))
+    with pytest.raises(AppError):
+        gateway._resolve_path()
+
+    model_dir = tmp_path / "prepared-model"
+    model_dir.mkdir()
+    gateway = LocalGateway(Settings(model={"provider": "local", "local_model": str(model_dir)}))
+    assert gateway._resolve_path() == str(model_dir.resolve())
 
 
 def test_health(client: TestClient) -> None:
