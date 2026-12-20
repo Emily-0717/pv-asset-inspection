@@ -67,8 +67,10 @@ class ModelCfg(BaseModel):
     api_key: str = ""
     model: str = ""
     embedding_model: str = ""
-    timeout_seconds: float = 20.0
-    max_retries: int = 2
+    # Bound remote model calls so malformed environment overrides cannot create
+    # unbounded waits or retry storms.
+    timeout_seconds: float = Field(default=20.0, gt=0, le=300)
+    max_retries: int = Field(default=2, ge=0, le=5)
     temperature: float = 0.0
     # Qwen3 等思考型模型可用 "/no_think" 关闭思考链，本地小模型能快 2–3 倍
     disable_thinking: bool = False
@@ -212,14 +214,20 @@ def load_settings(path: str | None = None) -> Settings:
     # 模型超时/重试允许用环境变量覆盖：本地 Ollama 慢，云上必须能单独调大超时
     if os.environ.get("SOLAR_MODEL_TIMEOUT"):
         try:
-            settings.model.timeout_seconds = float(os.environ["SOLAR_MODEL_TIMEOUT"])
+            timeout = float(os.environ["SOLAR_MODEL_TIMEOUT"])
         except ValueError as exc:
             raise AppError(ErrorCode.CONFIG_INVALID, 500, "SOLAR_MODEL_TIMEOUT 必须是数字") from exc
+        if not 0 < timeout <= 300:
+            raise AppError(ErrorCode.CONFIG_INVALID, 500, "SOLAR_MODEL_TIMEOUT 必须大于 0 且不超过 300 秒")
+        settings.model.timeout_seconds = timeout
     if os.environ.get("SOLAR_MODEL_MAX_RETRIES"):
         try:
-            settings.model.max_retries = int(os.environ["SOLAR_MODEL_MAX_RETRIES"])
+            retries = int(os.environ["SOLAR_MODEL_MAX_RETRIES"])
         except ValueError as exc:
             raise AppError(ErrorCode.CONFIG_INVALID, 500, "SOLAR_MODEL_MAX_RETRIES 必须是整数") from exc
+        if not 0 <= retries <= 5:
+            raise AppError(ErrorCode.CONFIG_INVALID, 500, "SOLAR_MODEL_MAX_RETRIES 必须在 0 到 5 之间")
+        settings.model.max_retries = retries
     if os.environ.get("SOLAR_MODEL_NO_THINK"):
         settings.model.disable_thinking = os.environ["SOLAR_MODEL_NO_THINK"] == "1"
     return settings
