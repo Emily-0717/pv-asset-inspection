@@ -2,10 +2,12 @@
 """配置加载与校验：阈值、地址、超时全部来自 config.yaml，代码不写死。"""
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -80,6 +82,37 @@ class ModelCfg(BaseModel):
     think: bool | None = None
     # Ollama 常驻参数：数字 -1 表示不卸载；字符串需带单位（如 "24h"）
     keep_alive: str | int = ""
+
+    @field_validator("base_url")
+    @classmethod
+    def _validate_base_url(cls, v: str) -> str:
+        """SSRF 防护：只允许 http/https，禁止云元数据与链路本地地址。
+
+        为什么不封所有内网：本项目支持本地 Ollama（127.0.0.1 / 局域网），
+        真正危险的是云元数据地址与链路本地段，所以按“拒绝已知危险目标”来拦。
+        """
+        value = (v or "").strip()
+        if not value:
+            return value
+        parts = urlsplit(value)
+        if parts.scheme not in ("http", "https"):
+            raise ValueError("model.base_url 只允许 http/https")
+        host = (parts.hostname or "").lower()
+        if not host:
+            raise ValueError("model.base_url 缺少主机名")
+        blocked = {
+            "169.254.169.254", "metadata.google.internal", "100.100.100.200",
+            "169.254.170.2", "fd00:ec2::254",
+        }
+        if host in blocked:
+            raise ValueError("model.base_url 不允许指向云元数据地址")
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            ip = None
+        if ip is not None and (ip.is_link_local or ip.is_multicast or ip.is_unspecified):
+            raise ValueError("model.base_url 禁止链路本地/组播/未指定地址")
+        return value
 
     @property
     def chat_enabled(self) -> bool:

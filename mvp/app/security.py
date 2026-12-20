@@ -136,6 +136,9 @@ def _extract_key(request: Request) -> str | None:
 
 # ---------- 登录态 ----------
 _PBKDF2_ROUNDS = 120_000
+# 存储哈希里的轮数来自数据库，必须设范围：过小会弱化口令，过大可被用来打 CPU。
+_MIN_PBKDF2_ROUNDS = 100_000
+_MAX_PBKDF2_ROUNDS = 2_000_000
 
 
 def hash_password(password: str) -> str:
@@ -155,8 +158,13 @@ def verify_password(password: str, stored: str | None) -> bool:
         algo, rounds, salt, digest = stored.split("$")
         if algo != "pbkdf2":
             return False
+        rounds_int = int(rounds)
+        if not (_MIN_PBKDF2_ROUNDS <= rounds_int <= _MAX_PBKDF2_ROUNDS):
+            return False
+        if len(salt) != 32 or len(digest) != 64:
+            return False
         calc = hashlib.pbkdf2_hmac(
-            "sha256", password.encode("utf-8"), bytes.fromhex(salt), int(rounds)
+            "sha256", password.encode("utf-8"), bytes.fromhex(salt), rounds_int
         ).hex()
         return hmac.compare_digest(calc, digest)
     except (ValueError, TypeError):

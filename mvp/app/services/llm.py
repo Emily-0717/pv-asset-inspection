@@ -24,9 +24,15 @@ class ModelGateway:
         self.settings = settings
         self.cfg = settings.model
 
-    async def _post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
-        """带重试的 POST；只对超时与 5xx 重试，4xx 立即失败（重试也没用）。"""
-        if not self.cfg.chat_enabled:
+    async def _post(
+        self, path: str, payload: dict[str, Any], capability: str = "chat"
+    ) -> dict[str, Any]:
+        """带重试的 POST；只对超时与 5xx 重试，4xx 立即失败（重试也没用）。
+
+        capability=chat/embedding 分开判断：embedding 不应被聊天开关误伤。
+        """
+        enabled = self.cfg.embedding_enabled if capability == "embedding" else self.cfg.chat_enabled
+        if not enabled:
             raise AppError(ErrorCode.MODEL_DISABLED, 503, "未配置模型，能力已关闭")
 
         url = self.cfg.base_url.rstrip("/") + path
@@ -34,7 +40,9 @@ class ModelGateway:
         last_error: Exception | None = None
         for attempt in range(self.cfg.max_retries + 1):
             try:
-                async with httpx.AsyncClient(timeout=self.cfg.timeout_seconds) as client:
+                async with httpx.AsyncClient(
+                    timeout=self.cfg.timeout_seconds, follow_redirects=False
+                ) as client:
                     resp = await client.post(url, json=payload, headers=headers)
                 if resp.status_code >= 500:  # 上游抖动，值得再试
                     last_error = AppError(
@@ -85,7 +93,7 @@ class ModelGateway:
     async def embed(self, texts: list[str]) -> list[list[float]]:
         """批量取向量；数量对不上直接判不合规，避免错位入库。"""
         payload = {"model": self.cfg.embedding_model, "input": texts}
-        data = await self._post("/embeddings", payload)
+        data = await self._post("/embeddings", payload, capability="embedding")
         try:
             rows = sorted(data["data"], key=lambda x: x["index"])
             vectors = [[float(v) for v in r["embedding"]] for r in rows]

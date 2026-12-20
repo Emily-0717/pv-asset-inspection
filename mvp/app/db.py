@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -30,6 +31,17 @@ def new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
 
 
+def _harden_db_files(db_path: str) -> None:
+    """把数据库与 WAL/SHM 收紧到仅属主可读写（0600），失败不阻断启动。"""
+    for suffix in ("", "-wal", "-shm"):
+        try:
+            path = Path(f"{db_path}{suffix}")
+            if path.exists():
+                os.chmod(path, 0o600)
+        except OSError:
+            pass
+
+
 def connect(db_path: str) -> sqlite3.Connection:
     """打开连接并设置行工厂与外键；外键必须每个连接单独开。"""
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -37,6 +49,7 @@ def connect(db_path: str) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")  # 单进程读写并存，WAL 更稳
+    _harden_db_files(db_path)
     return conn
 
 

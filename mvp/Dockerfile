@@ -1,7 +1,11 @@
 # 晨曦光伏 · 知识增强分流 MVP —— 单容器部署
-FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+# 基础镜像用 Ubuntu 24.04 而不是 Debian slim：截至 2026-12-20，Debian 的 perl 尚未修复
+# CVE-2026-151128 / CVE-2026-151129（perl-base 为 Essential 包，无法安全移除），
+# Ubuntu 24.04 已在 perl 5.38.2-3.2ubuntu0.9 修复；镜像仍按 digest 固定。
+FROM ubuntu:24.04@sha256:6a06111c3b0a8600feadb270aec771dc239bf407b25625f93f44ab00e11f4d3c
 
-ENV PYTHONUNBUFFERED=1 \
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     HOST=0.0.0.0 \
@@ -10,11 +14,16 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# Refresh Debian security updates from the configured repositories before installing app dependencies.
-# The pinned Python base image is reproducible; this step prevents shipping stale OS security packages.
+# Refresh OS security updates (this is what pulls the fixed perl into the image),
+# then install Python 3.12 from the distro and isolate app dependencies in a venv.
 RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates python3 python3-venv passwd \
  && rm -rf /var/lib/apt/lists/*
+
+RUN python3 -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
 
 # 依赖单独一层，代码改动不会触发重装
 COPY . .
