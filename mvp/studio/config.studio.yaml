@@ -15,10 +15,9 @@ storage:
 
 model:
   provider: local            # 关键：不走外部 API，进程内加载
-  local_model: Qwen/Qwen2.5-0.5B-Instruct
+  local_model: /app/models/Qwen2.5-0.5B-Instruct
   local_device: cpu
   local_max_new_tokens: 384  # Studio CPU 较小，限制生成长度
-  allow_model_download: true # 首次调用从 ModelScope 下载 0.5B 权重（约 1GB）
   base_url: ""
   api_key: ""
   model: ""

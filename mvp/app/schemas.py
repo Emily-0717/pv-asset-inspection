@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class DocIn(BaseModel):
@@ -124,6 +124,17 @@ class InspectionIn(BaseModel):
     asset_id: str
     scheduled_at: str = Field(min_length=4, max_length=40)
     items: list[str] = Field(min_length=1, max_length=30)
+
+    @field_validator("items")
+    @classmethod
+    def _validate_items(cls, value: list[str]) -> list[str]:
+        """检查项名称去除首尾空白，拒绝空项、过长项和重复项。"""
+        cleaned = [item.strip() for item in value]
+        if any(not item or len(item) > 60 for item in cleaned):
+            raise ValueError("检查项名称须为 1–60 个字符")
+        if len(cleaned) != len(set(cleaned)):
+            raise ValueError("检查项名称不能重复")
+        return cleaned
 
 
 class ItemResult(BaseModel):

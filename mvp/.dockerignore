@@ -1,9 +1,31 @@
+# Local environments, caches and repository metadata
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.git/
+.github/
+.workbuddy/
+.wbapp_*.genie
+.env
+.env.*
+!.env.example
+
+# Runtime data and local secrets
 data/
 *.db
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite3
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Tests are not needed in the runtime image
 tests/

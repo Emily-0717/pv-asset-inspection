@@ -27,6 +27,12 @@ def main() -> None:
     OUT.mkdir(parents=True)
 
     copy_tree(MVP / "app", OUT / "app")
+    # Optional: bundle only a pre-staged, locally reviewed model directory.
+    models_dir = MVP / "models"
+    if models_dir.is_dir():
+        copy_tree(models_dir, OUT / "models")
+    else:
+        print("warning: mvp/models/ not found; local model inference will remain disabled until model files are supplied")
     (OUT / "data").mkdir(exist_ok=True)
     (OUT / "data" / ".gitkeep").write_text("", encoding="utf-8")
 

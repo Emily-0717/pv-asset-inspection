@@ -45,6 +45,13 @@
     aside{width:100%}
     svg{width:100%;height:auto}
   }
+
+  /* CSP-safe presentation classes. Node colors are applied through CSSOM below. */
+  .detail-panel{margin-top:var(--s4)}
+  .node-id{margin-left:6px}
+  .graph-node{cursor:pointer}
+  .k i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+
 </style>
 </head>
 <body>
@@ -56,17 +63,30 @@
     <h2>概览</h2>
     <div id="stats" class="hint">加载中…</div>
     <div class="legend" id="legend"></div>
-    <div id="detail" style="margin-top:var(--s4)"><p class="hint">点击节点查看关系。</p></div>
+    <div id="detail" class="detail-panel"><p class="hint">点击节点查看关系。</p></div>
   </aside>
 </div>
 <script>
-// 浏览器打不了自定义头，所以 key 从 query 取；只读接口，泄露风险由租户 Key 轮换兜底
 // Same-origin HttpOnly session cookie is sent automatically.
 const NS = "http://www.w3.org/2000/svg";
 const canvas = document.getElementById("canvas");
 const stats = document.getElementById("stats");
 const detail = document.getElementById("detail");
 const legend = document.getElementById("legend");
+const presentationObserver = new MutationObserver(records => {
+  for (const record of records) for (const node of record.addedNodes) {
+    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+    const targets = [];
+    if (node.matches("[data-color]")) targets.push(node);
+    targets.push(...node.querySelectorAll("[data-color]"));
+    for (const el of targets) {
+      const color = el.dataset.color;
+      if (/^#[0-9a-f]{3,8}$/i.test(color)) el.style.backgroundColor = color;
+    }
+  }
+});
+presentationObserver.observe(document.documentElement, {childList:true,subtree:true});
+
 
 const KIND = {
   cause: { t: "原因", c: "#A63A2B" }, evidence: { t: "证据", c: "#2B5C8A" },
@@ -107,7 +127,7 @@ function render(graph) {
   const kinds = [...new Set(nodes.map(n => n.kind))];
   legend.innerHTML = kinds.map(k => {
     const kk = kindOf(k);
-    return `<span class="k"><i style="background:${kk.c}"></i>${esc(kk.t)}</span>`;
+    return `<span class="k"><i data-color="${esc(kk.c)}"></i>${esc(kk.t)}</span>`;
   }).join("");
 
   const cx = 410, cy = 280;
@@ -135,7 +155,7 @@ function render(graph) {
 
   nodes.forEach(n => {
     const p = pos[n.node_id];
-    const g = el("g", { "data-id": n.node_id, style: "cursor:pointer", tabindex: "0", role: "button",
+    const g = el("g", { "data-id": n.node_id, class: "graph-node", tabindex: "0", role: "button",
                         "aria-label": n.label });
     g.appendChild(el("circle", { cx: p.x, cy: p.y, r: 9, fill: kindOf(n.kind).c, stroke: "#fff", "stroke-width": 2 }));
     const label = el("text", { x: p.x + 12, y: p.y + 4, "font-size": 12, fill: "#1B241A" });
@@ -157,8 +177,8 @@ function show(node, edges, nodes) {
   }).join("");
   const kk = kindOf(node.kind);
   detail.innerHTML = `<div class="detail-title">${esc(node.label)}</div>
-    <div class="detail-meta"><span class="k"><i style="background:${kk.c}"></i>${esc(kk.t)}</span>
-      <span style="margin-left:6px">${esc(node.node_id)}</span></div>
+    <div class="detail-meta"><span class="k"><i data-color="${esc(kk.c)}"></i>${esc(kk.t)}</span>
+      <span class="node-id">${esc(node.node_id)}</span></div>
     <div>${esc(node.summary || "（无摘要）")}</div>
     <div class="rel-label">关系（${rel.length}）</div>
     <ul>${items || "<li>无</li>"}</ul>`;

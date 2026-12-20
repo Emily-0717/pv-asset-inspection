@@ -2,10 +2,12 @@
 """配置加载与校验：阈值、地址、超时全部来自 config.yaml，代码不写死。"""
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -62,15 +64,15 @@ class ModelCfg(BaseModel):
     local_model: str = "Qwen/Qwen2.5-0.5B-Instruct"
     local_device: str = "cpu"
     local_max_new_tokens: int = Field(default=512, ge=32, le=2048)
-    # 默认禁止运行时下载模型；Studio 演示可在 config 里显式开启（trust_remote_code 始终为 False）
-    allow_model_download: bool = False
 
     base_url: str = ""
     api_key: str = ""
     model: str = ""
     embedding_model: str = ""
-    timeout_seconds: float = 20.0
-    max_retries: int = 2
+    # Bound remote model calls so malformed environment overrides cannot create
+    # unbounded waits or retry storms.
+    timeout_seconds: float = Field(default=20.0, gt=0, le=300)
+    max_retries: int = Field(default=2, ge=0, le=5)
     temperature: float = 0.0
     # Qwen3 等思考型模型可用 "/no_think" 关闭思考链，本地小模型能快 2–3 倍
     disable_thinking: bool = False
@@ -80,6 +82,37 @@ class ModelCfg(BaseModel):
     think: bool | None = None
     # Ollama 常驻参数：数字 -1 表示不卸载；字符串需带单位（如 "24h"）
     keep_alive: str | int = ""
+
+    @field_validator("base_url")
+    @classmethod
+    def _validate_base_url(cls, v: str) -> str:
+        """SSRF 防护：只允许 http/https，禁止云元数据与链路本地地址。
+
+        为什么不封所有内网：本项目支持本地 Ollama（127.0.0.1 / 局域网），
+        真正危险的是云元数据地址与链路本地段，所以按“拒绝已知危险目标”来拦。
+        """
+        value = (v or "").strip()
+        if not value:
+            return value
+        parts = urlsplit(value)
+        if parts.scheme not in ("http", "https"):
+            raise ValueError("model.base_url 只允许 http/https")
+        host = (parts.hostname or "").lower()
+        if not host:
+            raise ValueError("model.base_url 缺少主机名")
+        blocked = {
+            "169.254.169.254", "metadata.google.internal", "100.100.100.200",
+            "169.254.170.2", "fd00:ec2::254",
+        }
+        if host in blocked:
+            raise ValueError("model.base_url 不允许指向云元数据地址")
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            ip = None
+        if ip is not None and (ip.is_link_local or ip.is_multicast or ip.is_unspecified):
+            raise ValueError("model.base_url 禁止链路本地/组播/未指定地址")
+        return value
 
     @property
     def chat_enabled(self) -> bool:
@@ -214,14 +247,20 @@ def load_settings(path: str | None = None) -> Settings:
     # 模型超时/重试允许用环境变量覆盖：本地 Ollama 慢，云上必须能单独调大超时
     if os.environ.get("SOLAR_MODEL_TIMEOUT"):
         try:
-            settings.model.timeout_seconds = float(os.environ["SOLAR_MODEL_TIMEOUT"])
+            timeout = float(os.environ["SOLAR_MODEL_TIMEOUT"])
         except ValueError as exc:
             raise AppError(ErrorCode.CONFIG_INVALID, 500, "SOLAR_MODEL_TIMEOUT 必须是数字") from exc
+        if not 0 < timeout <= 300:
+            raise AppError(ErrorCode.CONFIG_INVALID, 500, "SOLAR_MODEL_TIMEOUT 必须大于 0 且不超过 300 秒")
+        settings.model.timeout_seconds = timeout
     if os.environ.get("SOLAR_MODEL_MAX_RETRIES"):
         try:
-            settings.model.max_retries = int(os.environ["SOLAR_MODEL_MAX_RETRIES"])
+            retries = int(os.environ["SOLAR_MODEL_MAX_RETRIES"])
         except ValueError as exc:
             raise AppError(ErrorCode.CONFIG_INVALID, 500, "SOLAR_MODEL_MAX_RETRIES 必须是整数") from exc
+        if not 0 <= retries <= 5:
+            raise AppError(ErrorCode.CONFIG_INVALID, 500, "SOLAR_MODEL_MAX_RETRIES 必须在 0 到 5 之间")
+        settings.model.max_retries = retries
     if os.environ.get("SOLAR_MODEL_NO_THINK"):
         settings.model.disable_thinking = os.environ["SOLAR_MODEL_NO_THINK"] == "1"
     return settings

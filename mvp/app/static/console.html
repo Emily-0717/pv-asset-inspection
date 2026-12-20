@@ -238,6 +238,19 @@
     .askbar button{width:100%}
   }
   @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+  /* CSP-safe utility classes; keep presentation in stylesheets, not HTML attributes. */
+  .kpi-role{font-size:var(--f-h1)}
+  .more-compact{border-top:0;margin-top:0;padding-top:0}
+  .mt-s1{margin-top:var(--s1)} .mt-s2{margin-top:var(--s2)} .mt-s3{margin-top:var(--s3)}
+  .mt-s4{margin-top:var(--s4)} .mb-s2{margin-bottom:var(--s2)} .mb-s3{margin-bottom:var(--s3)}
+  .mb-s4{margin-bottom:var(--s4)} .mt-8{margin-top:8px} .mt-10{margin-top:10px} .mt-12{margin-top:12px}
+  .input-flex{flex:1;min-width:0}
+  .input-note{width:100%;min-width:120px}
+  .search-result-card{margin-top:var(--s2);cursor:pointer}
+  .row-between{justify-content:space-between}
+  .conf-bar i{width:0}
+
 </style>
 <style>
 /* 主题覆盖：从绿色改为蓝色，整体放大一档，提升可读性 */
@@ -274,8 +287,8 @@ input,select,textarea{padding:10px 12px;font-size:15px;border-radius:10px}
   <div class="brand"><span class="logo" aria-hidden="true">晨</span><span class="t">晨曦光伏 · 分流控制台</span></div>
   <span class="who" id="who">加载中…</span>
   <span class="sp"></span>
-  <button class="sm" onclick="app.openGraph()">知识图谱</button>
-  <button class="sm" onclick="app.logout()" title="退出并回到登录页选择其他岗位">切换账号</button>
+  <button class="sm" data-action="app.openGraph">知识图谱</button>
+  <button class="sm" data-action="app.logout" title="退出并回到登录页选择其他岗位">切换账号</button>
 </header>
 
 <nav id="nav" aria-label="功能导航"></nav>
@@ -396,7 +409,7 @@ function fmtTime(s) {
 function confBar(v) {
   if (v == null) return `<span class="badge neutral">${ICON.alert}<span>证据不足</span></span>`;
   const w = Math.max(0, Math.min(100, Math.round(v * 100)));
-  return `<span class="conf"><span class="conf-bar"><i style="width:${w}%"></i></span>` +
+  return `<span class="conf"><span class="conf-bar"><i data-width="${w}"></i></span>` +
          `<span class="num">${v.toFixed(2)}</span></span>`;
 }
 
@@ -472,7 +485,7 @@ function noteDialog({ title, desc, label, placeholder, confirmText, danger, onSu
       </label>
     </div>
     <div class="m-foot">
-      <button type="button" onclick="closeModal()">取消</button>
+      <button type="button" data-action="close-modal">取消</button>
       <button type="button" class="${danger ? "danger" : "primary"}" id="noteOk">${esc(confirmText)}</button>
     </div>`);
   const input = document.getElementById("noteInput");
@@ -523,7 +536,7 @@ function allowedTabs() {
 function renderNav() {
   document.getElementById("nav").innerHTML = allowedTabs().map(t =>
     `<a href="#${t.id}" data-tab="${t.id}" class="${t.id === state.tab ? "on" : ""}"
-       onclick="app.go('${t.id}');return false">${t.label}</a>`).join("");
+       data-action="app.go" data-arg0="${t.id}">${t.label}</a>`).join("");
 }
 function pageHead(title, sub, aside) {
   const t = TABS.find(x => x.id === state.tab);
@@ -607,23 +620,23 @@ const app = {
     v.innerHTML = `
       ${pageHead("我的工作台",
         `${ROLE_LABEL[state.me.role] || state.me.role} · 层级 ${state.me.tier} · 阈值 ${health.threshold_version}`,
-        `${modelBadge}<button class="sm" onclick="app.render()">刷新</button>`)}
+        `${modelBadge}<button class="sm" data-action="app.render">刷新</button>`)}
 
       <div class="stack">
         ${todos.length ? `<div class="grid">${todos.map(t => `
           <div class="card kpi-card">
             <div class="label">${esc(t.label)}</div>
             <div class="kpi">${esc(t.value)}</div>
-            <button class="sm act" onclick="app.go('${t.tab}')">${esc(t.action)} →</button>
+            <button class="sm act" data-action="app.go" data-arg0="${t.tab}">${esc(t.action)} →</button>
           </div>`).join("")}</div>` : `
           <div class="card kpi-card">
             <div class="label">你的岗位</div>
-            <div class="kpi" style="font-size:var(--f-h1)">${esc(ROLE_LABEL[state.me.role] || state.me.role)}</div>
+            <div class="kpi kpi-role">${esc(ROLE_LABEL[state.me.role] || state.me.role)}</div>
             <div class="hint">当前身份以只读 / 查询为主，没有待办队列。可用入口见上方导航。</div>
           </div>`}
 
         <div class="card">
-          <details class="more" style="border-top:0;margin-top:0;padding-top:0">
+          <details class="more more-compact">
             <summary>权限明细 · ${state.me.caps.length} 项<span class="muted">没有的入口不显示，直接调接口也会被 403 拦下</span></summary>
             <div class="body caps">${state.me.caps.map(c => `<span class="tag">${esc(CAP_LABEL[c] || c)}</span>`).join("")}</div>
           </details>
@@ -634,14 +647,14 @@ const app = {
   /* ---------- 知识问答 ---------- */
   async viewQA(v) {
     v.innerHTML = `
-      ${pageHead("知识问答", null, `<button class="sm" onclick="app.warmup()">预热模型</button><button class="sm" onclick="state.chat=[];app.renderChat()">清空对话</button>`)}
+      ${pageHead("知识问答", null, `<button class="sm" data-action="app.warmup">预热模型</button><button class="sm" data-action="clear-chat">清空对话</button>`)}
       <div class="card">
         <div class="chat" id="chat"></div>
         <div class="askbar">
           <input id="q" placeholder="例如：积灰怎么排查？限发和故障怎么区分？" aria-label="你的问题" />
-          <button class="primary" id="send" onclick="app.ask()">提问</button>
+          <button class="primary" id="send" data-action="app.ask">提问</button>
         </div>
-        <div class="hint" style="margin-top:var(--s2)">回答会附引用，可点开看原文；模型未启用时返回知识库摘录。回答不构成最终结论。</div>
+        <div class="hint mt-s2">回答会附引用，可点开看原文；模型未启用时返回知识库摘录。回答不构成最终结论。</div>
       </div>`;
     app.renderChat();
     document.getElementById("q").addEventListener("keydown", e => { if (e.key === "Enter") app.ask(); });
@@ -662,7 +675,7 @@ const app = {
       const cites = (m.cites || []).length
         ? `<div class="meta"><span>引用</span>${m.cites.map(c =>
             `<button type="button" class="cite" title="点击查看原文"
-               onclick="app.docDetail('${esc(c.doc_id)}')">${esc(c.title)}</button>`).join("")}</div>`
+               data-action="app.docDetail" data-arg0="${esc(c.doc_id)}">${esc(c.title)}</button>`).join("")}</div>`
         : "";
       return `<div class="msg ${m.role}">${body}
         ${m.meta ? `<div class="meta">${esc(m.meta)}</div>` : ""}${cites}</div>`;
@@ -710,7 +723,7 @@ const app = {
       `<span class="tag">${esc(DOC_TYPE_LABEL[d.doc_type] || d.doc_type)}</span>`,
       { h: esc(d.source), cls: "muted" },
       { h: esc(d.version), cls: "muted" },
-      { h: `<button class="ghost" onclick="app.docDetail('${esc(d.doc_id)}')">查看</button>`, cls: "actions" },
+      { h: `<button class="ghost" data-action="app.docDetail" data-arg0="${esc(d.doc_id)}">查看</button>`, cls: "actions" },
     ]);
     v.innerHTML = `
       ${pageHead("知识库", `共 ${docs.count} 篇文档 · 检索结果直接决定问答与分流的依据`)}
@@ -718,10 +731,10 @@ const app = {
         <div class="card">
           <div class="card-head"><h2>检索</h2></div>
           <div class="row">
-            <input id="kq" style="flex:1;min-width:0" placeholder="输入关键词，例如 积灰 / 限发 / 基线" aria-label="检索关键词" />
-            <button class="primary" onclick="app.kSearch()">检索</button>
+            <input id="kq" class="input-flex" placeholder="输入关键词，例如 积灰 / 限发 / 基线" aria-label="检索关键词" />
+            <button class="primary" data-action="app.kSearch">检索</button>
           </div>
-          <div id="kRes" style="margin-top:var(--s3)"></div>
+          <div id="kRes" class="mt-s3"></div>
         </div>
         ${can("knowledge:write") ? `
         <div class="card">
@@ -735,11 +748,11 @@ const app = {
                 <option value="case">案例</option><option value="faq">FAQ</option>
               </select></label>
           </div>
-          <label class="field" style="margin-top:var(--s3)">
+          <label class="field mt-s3">
             <span class="field-label">正文<span class="unit">不少于 20 字</span></span>
             <textarea id="kContent" rows="5" placeholder="写下排查步骤、判据与需要补的材料"></textarea>
           </label>
-          <div class="form-actions"><button class="primary" onclick="app.kIngest()">入库并建索引</button></div>
+          <div class="form-actions"><button class="primary" data-action="app.kIngest">入库并建索引</button></div>
         </div>` : ""}
         <div class="card">
           <div class="card-head"><h2>最近文档</h2><span class="count">显示前 ${Math.min(12, docs.items.length)} 篇</span></div>
@@ -756,12 +769,12 @@ const app = {
     try {
       const d = await api("/knowledge/search?top_k=6&q=" + encodeURIComponent(q));
       box.innerHTML = d.items.length ? d.items.map(it => `
-        <div class="card" style="margin-top:var(--s2);cursor:pointer" onclick="app.docDetail('${esc(it.doc_id)}')">
-          <div class="row" style="justify-content:space-between">
+        <div class="card search-result-card" data-action="app.docDetail" data-arg0="${esc(it.doc_id)}">
+          <div class="row row-between">
             <b>${esc(it.title)}</b>
             <span class="muted">点击看原文 →</span>
           </div>
-          <div class="hint" style="margin-top:var(--s1)">${esc(it.snippet)}</div>
+          <div class="hint mt-s1">${esc(it.snippet)}</div>
         </div>`).join("") : '<div class="empty">没有命中，换个关键词试试</div>';
     } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   },
@@ -793,7 +806,7 @@ const app = {
       { h: fmtTime(i.scheduled_at) },
       badge("inspection", i.status),
       { h: i.status === "planned" && canInsp
-            ? `<button class="ghost" onclick="app.inspSubmit('${i.inspection_id}')">提交结果</button>` : "—",
+            ? `<button class="ghost" data-action="app.inspSubmit" data-arg0="${i.inspection_id}">提交结果</button>` : "—",
         cls: "actions" },
     ]);
     const defectRows = defects.items.map(d => [
@@ -801,7 +814,7 @@ const app = {
       badge("severity", d.severity),
       badge("defect", d.status),
       { h: d.status === "open" && canInsp
-            ? `<button class="ghost" onclick="app.closeDefect('${d.defect_id}')">消缺</button>` : "—",
+            ? `<button class="ghost" data-action="app.closeDefect" data-arg0="${d.defect_id}">消缺</button>` : "—",
         cls: "actions" },
     ]);
 
@@ -811,13 +824,13 @@ const app = {
         <div class="card">
           <div class="card-head"><h2>资产台账</h2><span class="count">${assets.count} 个节点</span>
             <span class="sp"></span>
-            ${canAsset ? '<button class="sm" onclick="app.assetForm()">+ 新建单元</button>' : ""}</div>
+            ${canAsset ? '<button class="sm" data-action="app.assetForm">+ 新建单元</button>' : ""}</div>
           ${tbl([{ t: "名称" }, { t: "类型" }, { t: "单元" }, { t: "容量 kW", cls: "num" }], assetRows, "暂无资产")}
         </div>
         <div class="card">
           <div class="card-head"><h2>巡检任务</h2><span class="count">${inspections.length} 条</span>
             <span class="sp"></span>
-            ${canInsp ? '<button class="sm" onclick="app.inspForm()">+ 派巡检</button>' : ""}</div>
+            ${canInsp ? '<button class="sm" data-action="app.inspForm">+ 派巡检</button>' : ""}</div>
           ${tbl([{ t: "资产" }, { t: "计划时间" }, { t: "状态" }, { t: "操作", cls: "actions" }], inspRows, "暂无巡检任务")}
         </div>
         <div class="card">
@@ -842,8 +855,8 @@ const app = {
             <input id="aCap" type="number" placeholder="0" /></label>
         </div>
       </div>
-      <div class="m-foot"><button onclick="closeModal()">取消</button>
-        <button class="primary" onclick="app.assetCreate()">创建</button></div>`);
+      <div class="m-foot"><button data-action="close-modal">取消</button>
+        <button class="primary" data-action="app.assetCreate">创建</button></div>`);
   },
   async assetCreate() {
     const label = document.getElementById("aLabel").value.trim();
@@ -867,12 +880,12 @@ const app = {
           <label class="field"><span class="field-label">计划时间</span>
             <input id="iTime" type="datetime-local" /></label>
         </div>
-        <label class="field" style="margin-top:var(--s3)">
+        <label class="field mt-s3">
           <span class="field-label">检查项<span class="unit">用逗号分隔</span></span>
           <input id="iItems" placeholder="例如：组件外观, 热斑, 接线盒" /></label>
       </div>
-      <div class="m-foot"><button onclick="closeModal()">取消</button>
-        <button class="primary" onclick="app.inspCreate()">创建任务</button></div>`);
+      <div class="m-foot"><button data-action="close-modal">取消</button>
+        <button class="primary" data-action="app.inspCreate">创建任务</button></div>`);
   },
   async inspCreate() {
     const items = document.getElementById("iItems").value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
@@ -893,15 +906,15 @@ const app = {
       { h: esc(it.name), cls: "strong" },
       `<select id="r${idx}" aria-label="结果"><option value="ok">正常</option><option value="issue">有问题</option></select>`,
       `<select id="s${idx}" aria-label="严重度"><option value="low">低</option><option value="medium" selected>中</option><option value="high">高</option></select>`,
-      `<input id="n${idx}" placeholder="说明" style="width:100%;min-width:120px" aria-label="说明" />`,
+      `<input id="n${idx}" class="input-note" placeholder="说明" aria-label="说明" />`,
     ]);
     modal(`<div class="m-head"><h3>提交巡检结果</h3>
         <div class="sub">标记「有问题」且严重度为高/中的项会自动生成缺陷</div></div>
       <div class="m-body">
         ${tbl([{ t: "检查项" }, { t: "结果" }, { t: "严重度" }, { t: "说明" }], rows, "没有检查项")}
       </div>
-      <div class="m-foot"><button onclick="closeModal()">取消</button>
-        <button class="primary" onclick="app.inspDoSubmit('${id}', ${items.length})">提交</button></div>`);
+      <div class="m-foot"><button data-action="close-modal">取消</button>
+        <button class="primary" data-action="app.inspDoSubmit" data-arg0="${id}" data-arg1="${items.length}">提交</button></div>`);
   },
   async inspDoSubmit(id, n) {
     const results = [];
@@ -936,7 +949,7 @@ const app = {
       badge("decision", d.status),
       badge("safety", d.safety.status),
       badge("confirm", d.confirm.status),
-      { h: `<button class="ghost" onclick="app.decisionDetail('${d.decision_id}')">查看</button>`, cls: "actions" },
+      { h: `<button class="ghost" data-action="app.decisionDetail" data-arg0="${d.decision_id}">查看</button>`, cls: "actions" },
     ]);
     v.innerHTML = `
       ${pageHead("分流结论")}
@@ -961,7 +974,7 @@ const app = {
             <label class="check"><input type="checkbox" id="tShade"> 有遮挡台账记录</label>
             <label class="check"><input type="checkbox" id="tBadData"> 数据质量异常</label>
           </div>
-          <div class="form-actions"><button class="primary" onclick="app.triageCreate()">计算并落库</button></div>
+          <div class="form-actions"><button class="primary" data-action="app.triageCreate">计算并落库</button></div>
         </div>` : ""}
         <div class="card">
           <div class="card-head"><h2>结论列表</h2><span class="count">${list.length} 条</span></div>
@@ -1011,25 +1024,25 @@ const app = {
         <div class="sub">${esc(d.decision_id)} · 阈值 ${esc(d.threshold_version)}</div>
       </div>
       <div class="m-body">
-        <div class="row" style="margin-bottom:var(--s4)">
+        <div class="row mb-s4">
           ${badge("decision", d.status)}${badge("safety", d.safety.status)}${badge("confirm", d.confirm.status)}
         </div>
         ${tbl([{ t: "#", cls: "num" }, { t: "候选原因" }, { t: "置信度", cls: "num" }, { t: "证据 / 待补" }],
               candRows, "没有候选原因")}
-        <div class="hint" style="margin-top:var(--s4)">
+        <div class="hint mt-s4">
           首位候选：${esc(CAUSE_LABEL[top] || top || "—")}，这类结论应由
           <b>${esc(ROLE_LABEL[confirmRole] || confirmRole)}</b> 确认。
           ${canConfirm || isSafety ? "" : "当前身份看不到对应按钮，是权限设计如此。"}
         </div>
       </div>
       <div class="m-foot">
-        ${isSafety ? `<button class="sm" onclick="app.safetyAct('${id}','pass')">安全通过</button>
-          <button class="sm danger" onclick="app.safetyAct('${id}','block')">安全驳回</button>` : ""}
-        ${canConfirm ? `<button class="sm" onclick="app.confirmAct('${id}','confirm')">人工确认</button>
-          <button class="sm danger" onclick="app.confirmAct('${id}','reject')">否决</button>` : ""}
+        ${isSafety ? `<button class="sm" data-action="app.safetyAct" data-arg0="${id}" data-arg1="pass">安全通过</button>
+          <button class="sm danger" data-action="app.safetyAct" data-arg0="${id}" data-arg1="block">安全驳回</button>` : ""}
+        ${canConfirm ? `<button class="sm" data-action="app.confirmAct" data-arg0="${id}" data-arg1="confirm">人工确认</button>
+          <button class="sm danger" data-action="app.confirmAct" data-arg0="${id}" data-arg1="reject">否决</button>` : ""}
         <span class="sp"></span>
-        ${canExport ? `<button class="primary" onclick="app.exportDecision('${id}')">导出草稿</button>` : ""}
-        <button onclick="closeModal()">关闭</button>
+        ${canExport ? `<button class="primary" data-action="app.exportDecision" data-arg0="${id}">导出草稿</button>` : ""}
+        <button data-action="close-modal">关闭</button>
       </div>`);
   },
   safetyAct(id, result) {
@@ -1069,9 +1082,9 @@ const app = {
           <div class="sub">${esc(d.filename)} · 未确认的结论无法导出</div></div>
         <div class="m-body"><pre id="mdOut">${esc(d.content)}</pre></div>
         <div class="m-foot"><span class="sp"></span>
-          <button onclick="navigator.clipboard.writeText(document.getElementById('mdOut').textContent);toast('已复制')">复制</button>
-          <button class="primary" onclick="app.download('${esc(d.filename)}')">下载 .md</button>
-          <button onclick="closeModal()">关闭</button></div>`);
+          <button data-action="copy-md">复制</button>
+          <button class="primary" data-action="app.download" data-arg0="${esc(d.filename)}">下载 .md</button>
+          <button data-action="close-modal">关闭</button></div>`);
     } catch (e) { toast(e.message, true); }
   },
   download(name) {
@@ -1090,7 +1103,7 @@ const app = {
       { h: esc(d.unit_code), cls: "strong" },
       esc(CAUSE_LABEL[(d.candidates[0] || {}).type] || (d.candidates[0] || {}).type || "—"),
       { h: pct(d.deviation_ratio), cls: "num" },
-      { h: `<button class="ghost" onclick="app.decisionDetail('${d.decision_id}')">审查</button>`, cls: "actions" },
+      { h: `<button class="ghost" data-action="app.decisionDetail" data-arg0="${d.decision_id}">审查</button>`, cls: "actions" },
     ]);
     v.innerHTML = `
       ${pageHead("安全审查", "安全审查只判红线，不判业务对错；驳回后结论冻结，需重新发起")}
@@ -1134,7 +1147,7 @@ const app = {
       <div class="stack">
         <div class="card">
           <div class="card-head"><h2>T/R/C 指标口径</h2></div>
-          <div class="hint" style="margin-bottom:var(--s3)">${esc(d.note)}</div>
+          <div class="hint mb-s3">${esc(d.note)}</div>
           ${tbl([{ t: "编码" }, { t: "指标" }, { t: "分子 / 分母" }, { t: "时间窗" }, { t: "来源" },
                   { t: "责任人" }, { t: "状态" }], rows, "暂无指标", { scroll: true })}
         </div>
@@ -1157,8 +1170,8 @@ const app = {
       { h: esc(u.tier) },
       badge("user", u.status),
       { h: `<div class="row">
-              <button class="ghost" onclick="app.changeRole('${u.user_id}','${u.role}','${esc(u.name)}')">改角色</button>
-              <button class="ghost" onclick="app.toggleUser('${u.user_id}','${u.status}','${esc(u.name)}')">${u.status === "active" ? "停用" : "启用"}</button>
+              <button class="ghost" data-action="app.changeRole" data-arg0="${u.user_id}" data-arg1="${u.role}" data-arg2="${esc(u.name)}">改角色</button>
+              <button class="ghost" data-action="app.toggleUser" data-arg0="${u.user_id}" data-arg1="${u.status}" data-arg2="${esc(u.name)}">${u.status === "active" ? "停用" : "启用"}</button>
             </div>`, cls: "actions" },
     ]);
     v.innerHTML = `
@@ -1176,7 +1189,7 @@ const app = {
             <label class="field"><span class="field-label">角色</span>
               <select id="uRole">${roles.map(r => `<option value="${r}">${esc(ROLE_LABEL[r] || r)}</option>`).join("")}</select></label>
           </div>
-          <div class="form-actions"><button class="primary" onclick="app.createUser()">创建并生成 Key</button></div>
+          <div class="form-actions"><button class="primary" data-action="app.createUser">创建并生成 Key</button></div>
         </div>
       </div>`;
   },
@@ -1188,12 +1201,12 @@ const app = {
       modal(`<div class="m-head"><h3>用户已创建</h3>
           <div class="sub">${esc(name)} · ${esc(ROLE_LABEL[d.role] || d.role)}</div></div>
         <div class="m-body">
-          <div class="hint" style="margin-bottom:var(--s2)">API Key 只显示这一次，关闭后无法再查看：</div>
+          <div class="hint mb-s2">API Key 只显示这一次，关闭后无法再查看：</div>
           <pre>${esc(d.api_key)}</pre>
         </div>
         <div class="m-foot"><span class="sp"></span>
-          <button onclick="navigator.clipboard.writeText('${esc(d.api_key)}');toast('已复制')">复制</button>
-          <button class="primary" onclick="closeModal();app.go('users')">我已保存</button></div>`);
+          <button data-action="copy-text" data-copy-text="${esc(d.api_key)}">复制</button>
+          <button class="primary" data-action="close-and-go" data-tab="users">我已保存</button></div>`);
     } catch (e) { toast(e.message, true); }
   },
   toggleUser(userId, status, name) {
@@ -1219,10 +1232,10 @@ const app = {
         <label class="field"><span class="field-label">新角色</span>
           <select id="newRole">${roles.map(r =>
             `<option value="${r}"${r === current ? " selected" : ""}>${esc(ROLE_LABEL[r] || r)}</option>`).join("")}</select></label>
-        <div class="hint" style="margin-top:var(--s3)">角色决定可用的功能入口与可确认的结论类型，修改会记入审计。</div>
+        <div class="hint mt-s3">角色决定可用的功能入口与可确认的结论类型，修改会记入审计。</div>
       </div>
-      <div class="m-foot"><button onclick="closeModal()">取消</button>
-        <button class="primary" onclick="app.doChangeRole('${userId}')">保存</button></div>`);
+      <div class="m-foot"><button data-action="close-modal">取消</button>
+        <button class="primary" data-action="app.doChangeRole" data-arg0="${userId}">保存</button></div>`);
   },
   async doChangeRole(userId) {
     const role = document.getElementById("newRole").value;
@@ -1239,7 +1252,7 @@ const app = {
       modal(`<div class="m-head"><h3>${esc(d.title)}</h3>
           <div class="sub">${esc(DOC_TYPE_LABEL[d.doc_type] || d.doc_type)} · 来源 ${esc(d.source)} · 版本 ${esc(d.version)}</div></div>
         <div class="m-body">${chunks || '<div class="empty">没有内容</div>'}</div>
-        <div class="m-foot"><button class="primary" onclick="closeModal()">关闭</button></div>`);
+        <div class="m-foot"><button class="primary" data-action="close-modal">关闭</button></div>`);
     } catch (e) { toast(e.message, true); }
   },
 
@@ -1285,7 +1298,7 @@ app.viewOverview = async function (v) {
       <td>${esc(((d.candidates || [])[0] || {}).type || "-")}</td>
       <td>${((d.deviation_ratio || 0) * 100).toFixed(1)}%</td>
       <td>${statusTag(d.status)}</td>
-      <td><button onclick="app.decisionDetail('${d.decision_id}')">查看</button></td>
+      <td><button data-action="app.decisionDetail" data-arg0="${d.decision_id}">查看</button></td>
     </tr>`).join("")}</tbody></table>` : `<div class="empty">${empty}</div>`;
 
   const inspectionTable = () => {
@@ -1378,7 +1391,7 @@ app.viewOverview = async function (v) {
     <div class="card hero">
       <h2>${esc(state.me.name)}</h2>
       <p>${esc(cfg.desc)}</p>
-      <div class="row" style="margin-top:12px">
+      <div class="row mt-12">
         <span class="tag">${ROLE_LABEL[state.me.role] || state.me.role}</span>
         <span class="tag">${esc(cfg.tagline)}</span>
         <span class="tag">阈值 ${esc(h ? h.threshold_version : "-")}</span>
@@ -1394,16 +1407,64 @@ app.viewOverview = async function (v) {
     <div class="card">
       <div class="row"><b>${esc(cfg.tagline)} · 待办</b><span class="sp"></span>
         ${cfg.actions.map(([label, tab]) => `<button class="${label.includes("发起") || label.includes("去") ? "primary" : ""}"
-          onclick="app.go('${tab}')">${esc(label)}</button>`).join("")}</div>
-      <div style="margin-top:12px">${cfg.list()}</div>
+          data-action="app.go" data-arg0="${tab}">${esc(label)}</button>`).join("")}</div>
+      <div class="mt-12">${cfg.list()}</div>
     </div>
 
     <div class="card">
       <b>你的权限</b>
-      <div class="caps" style="margin-top:10px">${caps}</div>
-      <div class="muted" style="margin-top:8px">没有的入口不会显示；直接调接口也会被后端 403 拦下。</div>
+      <div class="caps mt-10">${caps}</div>
+      <div class="muted mt-8">没有的入口不会显示；直接调接口也会被后端 403 拦下。</div>
     </div>`;
 };
+
+
+/* All dynamic UI actions are delegated here. No inline event attributes or eval. */
+
+/* Apply trusted numeric presentation values through CSSOM, not parsed style attributes. */
+function applyDynamicPresentation(root = document) {
+  root.querySelectorAll("[data-width]").forEach(el => {
+    const value = Number(el.dataset.width);
+    if (Number.isFinite(value)) el.style.width = Math.max(0, Math.min(100, value)) + "%";
+  });
+}
+const presentationObserver = new MutationObserver(records => {
+  for (const record of records) for (const node of record.addedNodes) {
+    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+    if (node.matches("[data-width]")) applyDynamicPresentation(node.parentElement || document);
+    else if (node.querySelector?.("[data-width]")) applyDynamicPresentation(node);
+  }
+});
+presentationObserver.observe(document.documentElement, { childList: true, subtree: true });
+applyDynamicPresentation();
+
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  const el = target && target.closest ? target.closest("[data-action]") : null;
+  if (!el) return;
+  const action = el.dataset.action;
+  if (el.tagName === "A" || el.tagName === "BUTTON") event.preventDefault();
+  const args = Object.keys(el.dataset)
+    .filter((key) => /^arg\d+$/.test(key))
+    .sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)))
+    .map((key) => el.dataset[key]);
+  if (action === "close-modal") { closeModal(); return; }
+  if (action === "clear-chat") { state.chat = []; app.renderChat(); return; }
+  if (action === "copy-md") {
+    const node = document.getElementById("mdOut");
+    if (node) navigator.clipboard.writeText(node.textContent).then(() => toast("已复制"));
+    return;
+  }
+  if (action === "copy-text") {
+    navigator.clipboard.writeText(el.dataset.copyText || "").then(() => toast("已复制"));
+    return;
+  }
+  if (action === "close-and-go") { closeModal(); app.go(el.dataset.tab); return; }
+  if (action.startsWith("app.")) {
+    const method = action.slice(4);
+    if (typeof app[method] === "function") app[method](...args);
+  }
+});
 
 app.boot();
 </script>

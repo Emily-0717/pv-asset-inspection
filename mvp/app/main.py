@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import secrets
 import time
 from urllib.parse import urlsplit
 from contextlib import asynccontextmanager
@@ -58,6 +59,7 @@ def create_app(settings: Settings | None = None, config_path: str | None = None)
     async def request_context(request: Request, call_next: Any):
         """给每个请求打 request_id 并输出一条 JSON 访问日志。"""
         request.state.request_id = new_id("req")
+        request.state.csp_nonce = secrets.token_urlsafe(18)
         # Cookie-authenticated state changes require an exact same-origin Origin.
         # Bearer/API-key integrations remain usable for non-browser clients.
         started = time.perf_counter()
@@ -93,7 +95,16 @@ def create_app(settings: Settings | None = None, config_path: str | None = None)
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        nonce = request.state.csp_nonce
+        # Inline script/style elements require a fresh per-response nonce.
+        # Event-handler and style attributes are not granted CSP exceptions.
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            f"script-src 'self' 'nonce-{nonce}'; "
+            f"style-src 'self' 'nonce-{nonce}'; "
+            "img-src 'self' data:; connect-src 'self'; object-src 'none'; "
+            "base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+        )
         if request.url.scheme == "https":
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         logger.info(
