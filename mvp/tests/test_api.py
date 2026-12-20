@@ -83,6 +83,42 @@ def client(tmp_path_factory) -> TestClient:
 
 
 
+@pytest.mark.parametrize(
+    ("env_name", "env_value"),
+    [
+        ("SOLAR_MODEL_TIMEOUT", "0"),
+        ("SOLAR_MODEL_TIMEOUT", "-1"),
+        ("SOLAR_MODEL_TIMEOUT", "301"),
+        ("SOLAR_MODEL_MAX_RETRIES", "-1"),
+        ("SOLAR_MODEL_MAX_RETRIES", "6"),
+    ],
+)
+def test_model_environment_overrides_are_bounded(tmp_path, monkeypatch, env_name, env_value) -> None:
+    """环境变量覆盖不能绕过模型超时和重试次数的安全边界。"""
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        yaml.safe_dump({"storage": {"db_path": str(tmp_path / "db.sqlite")}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv(env_name, env_value)
+    with pytest.raises(AppError, match="SOLAR_MODEL_"):
+        load_settings(str(cfg))
+
+
+def test_model_environment_overrides_accept_safe_limits(tmp_path, monkeypatch) -> None:
+    """允许的超时与重试边界可以正常加载。"""
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        yaml.safe_dump({"storage": {"db_path": str(tmp_path / "db.sqlite")}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("SOLAR_MODEL_TIMEOUT", "300")
+    monkeypatch.setenv("SOLAR_MODEL_MAX_RETRIES", "5")
+    settings = load_settings(str(cfg))
+    assert settings.model.timeout_seconds == 300
+    assert settings.model.max_retries == 5
+
+
 def test_forwarded_ip_is_ignored_from_untrusted_peer(monkeypatch) -> None:
     """客户端不能靠伪造 X-Forwarded-For 绕过登录限流。"""
     monkeypatch.delenv("SOLAR_TRUSTED_PROXY_CIDRS", raising=False)
