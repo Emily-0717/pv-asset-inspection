@@ -147,6 +147,18 @@ def test_unknown_key(client: TestClient) -> None:
     assert res.json()["error"]["code"] == "AUTH_INVALID"
 
 
+def test_login_rate_limit_locks_after_five_failures(client: TestClient) -> None:
+    """连续五次错误登录后锁定该来源与用户名组合，避免密码猜测。"""
+    payload = {"username": "rate-limit-regression-user", "password": "incorrect"}
+    for attempt in range(5):
+        response = client.post("/auth/login", json=payload)
+        assert response.status_code == 401, (attempt, response.text)
+
+    locked = client.post("/auth/login", json=payload)
+    assert locked.status_code == 429
+    assert locked.json()["error"]["code"] == "AUTH_INVALID"
+
+
 def test_viewer_cannot_write(client: TestClient) -> None:
     """只读角色写文档必须 403，这就是"默认拒绝"的可见效果。"""
     res = client.post(
