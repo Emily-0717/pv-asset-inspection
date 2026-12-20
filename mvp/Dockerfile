@@ -12,7 +12,7 @@ WORKDIR /app
 
 # Refresh Debian security updates from the configured repositories before installing app dependencies.
 # The pinned Python base image is reproducible; this step prevents shipping stale OS security packages.
-RUN apt-get update \\
+RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \\
  && rm -rf /var/lib/apt/lists/*
 
