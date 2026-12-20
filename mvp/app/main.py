@@ -96,8 +96,8 @@ def create_app(settings: Settings | None = None, config_path: str | None = None)
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         nonce = request.state.csp_nonce
-        # Inline event/style attributes remain narrowly scoped for legacy UI;
-        # script/style elements require a fresh per-response nonce.
+        # Inline script/style elements require a fresh per-response nonce.
+        # Event-handler and style attributes are not granted CSP exceptions.
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             f"script-src 'self' 'nonce-{nonce}'; "
