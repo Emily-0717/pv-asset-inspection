@@ -25,11 +25,8 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
-          if [ -s mvp/requirements-dev.lock ]; then
-            pip install --require-hashes -r mvp/requirements-dev.lock
-          else
-            pip install -r mvp/requirements-dev.txt
-          fi
+          test -s mvp/requirements-dev.lock
+          pip install --require-hashes -r mvp/requirements-dev.lock
       - name: Install security tools
         run: python -m pip install bandit pip-audit
       - name: Compile application and scripts
