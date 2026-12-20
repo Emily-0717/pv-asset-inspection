@@ -18,11 +18,8 @@ RUN apt-get update \
 
 # 依赖单独一层，代码改动不会触发重装
 COPY . .
-RUN if [ -s requirements.lock ]; then \
-      pip install --require-hashes -r requirements.lock; \
-    else \
-      pip install -r requirements.txt; \
-    fi
+RUN test -s requirements.lock \
+ && pip install --require-hashes -r requirements.lock
 
 # SQLite 落在容器内 ./data；要持久化就挂卷到 /app/data
 RUN useradd --create-home --uid 10001 app \
