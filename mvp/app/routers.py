@@ -236,11 +236,16 @@ def auth_login(
     client_host = _client_ip(request)
     client_key = hash_key(f"{client_host}|{payload.username.lower()}")
     now = time.time()
+    # Serialize the read/check/update sequence across processes sharing this
+    # SQLite database. Without an immediate write lock, concurrent failures
+    # could all observe the same counter and overwrite one another.
+    conn.execute("BEGIN IMMEDIATE")
     attempt = conn.execute(
         "SELECT attempts, window_started, locked_until FROM auth_login_attempts WHERE client_key=?",
         (client_key,),
     ).fetchone()
     if attempt and attempt["locked_until"] > now:
+        conn.rollback()
         raise AppError(ErrorCode.AUTH_INVALID, 429, "登录尝试过多，请 15 分钟后再试")
     try:
         data = security_login(
@@ -260,6 +265,8 @@ def auth_login(
                 (client_key, count, window_started, locked_until),
             )
             conn.commit()
+        else:
+            conn.rollback()
         raise
     conn.execute("DELETE FROM auth_login_attempts WHERE client_key=?", (client_key,))
     conn.commit()
