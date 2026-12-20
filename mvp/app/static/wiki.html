@@ -49,6 +49,7 @@
   /* CSP-safe presentation classes. Node colors are applied through CSSOM below. */
   .detail-panel{margin-top:var(--s4)}
   .node-id{margin-left:6px}
+  .graph-node{cursor:pointer}
   .k i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
 
 </style>
@@ -66,7 +67,6 @@
   </aside>
 </div>
 <script>
-// 浏览器打不了自定义头，所以 key 从 query 取；只读接口，泄露风险由租户 Key 轮换兜底
 // Same-origin HttpOnly session cookie is sent automatically.
 const NS = "http://www.w3.org/2000/svg";
 const canvas = document.getElementById("canvas");
@@ -155,7 +155,7 @@ function render(graph) {
 
   nodes.forEach(n => {
     const p = pos[n.node_id];
-    const g = el("g", { "data-id": n.node_id, style: "cursor:pointer", tabindex: "0", role: "button",
+    const g = el("g", { "data-id": n.node_id, class: "graph-node", tabindex: "0", role: "button",
                         "aria-label": n.label });
     g.appendChild(el("circle", { cx: p.x, cy: p.y, r: 9, fill: kindOf(n.kind).c, stroke: "#fff", "stroke-width": 2 }));
     const label = el("text", { x: p.x + 12, y: p.y + 4, "font-size": 12, fill: "#1B241A" });
