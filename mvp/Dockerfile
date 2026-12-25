@@ -2,7 +2,7 @@
 # 基础镜像用 Ubuntu 24.04 而不是 Debian slim：截至 2026-12-20，Debian 的 perl 尚未修复
 # CVE-2026-151128 / CVE-2026-151129（perl-base 为 Essential 包，无法安全移除），
 # Ubuntu 24.04 已在 perl 5.38.2-3.2ubuntu0.9 修复；镜像仍按 digest 固定。
-FROM ubuntu:24.04@sha256:6a06111c3b0a8600feadb270aec771dc239bf407b25625f93f44ab00e11f4d3c
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
