@@ -28,10 +28,33 @@
 | 指标与用户 | `services/metrics.py` + `/metrics/summary`；`/admin/users` | 12 项 T/R/C 口径全部标“待采集”；管理员可建人、改角色、停用 |
 | 权限 | `security.py`：API Key + 角色能力表 + 租户隔离 | 默认拒绝；跨租户读/写均 403；提权路径被掐断 |
 
+## 1.5 Agent 与 Skill 清单
+
+系统由 3 个执行主体（Agent / 岗位流程）编排 9 个 Skill 模块。**每个 Skill 的名称、代码位置、输入、输出、被哪个 Agent 调用、对应接口与权限**，见独立说明文件 [SKILLS.md](SKILLS.md)。
+
+| Agent / 流程 | 入口 | 调用的 Skill |
+|---|---|---|
+| A1 知识问答 Agent | `POST /agent/ask` | `search_knowledge`、`wiki_lookup`、`model_gateway` |
+| A2 异常分流 Agent | `/triage/advise`、`/triage/decisions` 及审查 / 确认 / 导出 | `triage_advise`、`decision_close_loop`、`wiki_lookup` |
+| A3 资产巡检闭环流程 | `/assets`、`/inspections`、`/defects` | `asset_inspection` |
+
+| Skill | 功能 | 代码位置 |
+|---|---|---|
+| `search_knowledge` | 知识库检索 | `app/services/rag.py::search` |
+| `wiki_lookup` | 图谱节点查询 | `app/services/wiki.py::lookup` |
+| `rag_ingest` | 文档入库建索引 | `app/services/rag.py::ingest` |
+| `wiki_manage` | 图谱维护 | `app/services/wiki.py` |
+| `triage_advise` | 偏差与候选判定 | `app/services/triage.py::advise` |
+| `decision_close_loop` | 分流闭环双卡点 | `app/services/decisions.py` |
+| `asset_inspection` | 资产巡检缺陷闭环 | `app/services/assets.py` |
+| `metrics_summary` | 指标口径汇总 | `app/services/metrics.py::summary` |
+| `model_gateway` | 模型网关 | `app/services/llm.py`、`local_llm.py` |
+
 ## 2. 目录
 
 ```
 mvp/
+├── SKILLS.md             # Agent 与 Skill 清单（名称 / 输入 / 输出 / 调用方 / 接口 / 权限）
 ├── app/
 │   ├── main.py            # 应用装配、中间件、异常处理
 │   ├── routers.py         # 全部 HTTP 路由

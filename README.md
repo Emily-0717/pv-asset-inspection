@@ -47,6 +47,29 @@
 | [技术方案.docx](技术方案.docx) | 同一方案的 Word 版，便于评审打印 |
 | [对话提示词.md](对话提示词.md) | 需求提示词与复用版提示词 |
 | [mvp/](mvp/) | 可运行 MVP：岗位登录 + 角色化工作台 + 知识问答 + FastAPI + SQLite + RAG（FTS5）+ Wiki 图谱 + 资产巡检 + 双卡点分流 + 多租户权限；支持本地 Ollama（[OLLAMA.md](mvp/OLLAMA.md)） |
+| [mvp/SKILLS.md](mvp/SKILLS.md) | **Agent 与 Skill 清单**：各 Skill 名称、代码位置、输入、输出、被哪个 Agent 调用、对应接口与权限 |
+
+## Agent 与 Skill 概览
+
+MVP 内有 3 个执行主体（Agent / 岗位流程），编排 9 个职责单一的 Skill（能力模块）。完整的输入输出字段、调用链与权限对照见独立说明文件 [mvp/SKILLS.md](mvp/SKILLS.md)。
+
+| Agent / 流程 | 职责 | 入口 | 调用的 Skill |
+|---|---|---|---|
+| A1 知识问答 Agent | 检索知识库 + 查询图谱，产出带来源引用的回答 | `POST /agent/ask` | `search_knowledge`、`wiki_lookup`、`model_gateway` |
+| A2 异常分流 Agent | 偏差与候选原因判定，双卡点审查后导出只读草稿 | `/triage/advise`、`/triage/decisions` 及审查 / 确认 / 导出接口 | `triage_advise`、`decision_close_loop`、`wiki_lookup` |
+| A3 资产巡检闭环流程 | 资产台账、巡检任务、缺陷消缺闭环 | `/assets`、`/inspections`、`/defects` | `asset_inspection` |
+
+| Skill 名称 | 功能 | 代码位置 | 调用方 |
+|---|---|---|---|
+| `search_knowledge` | 知识库检索（FTS5 / 向量 / 混合） | `mvp/app/services/rag.py::search` | A1 |
+| `wiki_lookup` | 知识图谱节点查询 | `mvp/app/services/wiki.py::lookup` | A1、A2 |
+| `rag_ingest` | 文档入库建索引 | `mvp/app/services/rag.py::ingest` | 知识维护流程 |
+| `wiki_manage` | 图谱节点 / 边维护 | `mvp/app/services/wiki.py::create_node/create_edge` | 知识维护流程 |
+| `triage_advise` | 偏差与候选原因判定 | `mvp/app/services/triage.py::advise` | A2 |
+| `decision_close_loop` | 分流落库 / 安全审查 / 人工确认 / 导出 | `mvp/app/services/decisions.py` | A2 |
+| `asset_inspection` | 资产与巡检缺陷闭环 | `mvp/app/services/assets.py` | A3 |
+| `metrics_summary` | 指标口径汇总（只读） | `mvp/app/services/metrics.py::summary` | 看板 / 汇总流程 |
+| `model_gateway` | 模型对话 / 向量 / 预热网关 | `mvp/app/services/llm.py`、`local_llm.py` | A1、检索 |
 
 MVP 启动与自测：
 
